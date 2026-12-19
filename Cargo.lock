@@ -2079,7 +2079,7 @@ checksum = "5d15f86d12da44cd8d4ec3c73984537eb7f4cadcb9776a575a0a8a05ca11005c"
 
 [[package]]
 name = "lumen-app"
-version = "1.0.0-beta.4"
+version = "1.0.0-beta.5"
 dependencies = [
  "arboard",
  "base64",
@@ -2105,7 +2105,7 @@ dependencies = [
 
 [[package]]
 name = "lumen-core"
-version = "1.0.0-beta.4"
+version = "1.0.0-beta.5"
 dependencies = [
  "ab_glyph",
  "image",
@@ -2117,14 +2117,14 @@ dependencies = [
 
 [[package]]
 name = "lumen-plugin-sdk"
-version = "1.0.0-beta.4"
+version = "1.0.0-beta.5"
 dependencies = [
  "serde_json",
 ]
 
 [[package]]
 name = "lumen-plugins"
-version = "1.0.0-beta.4"
+version = "1.0.0-beta.5"
 dependencies = [
  "base64",
  "ed25519-dalek",
@@ -2141,7 +2141,7 @@ dependencies = [
 
 [[package]]
 name = "lumen-tools"
-version = "1.0.0-beta.4"
+version = "1.0.0-beta.5"
 dependencies = [
  "ab_glyph",
  "basic-filters",

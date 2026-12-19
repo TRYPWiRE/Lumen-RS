@@ -413,7 +413,14 @@ impl WebImages {
         }
         let mut action = None;
         let mut open = self.open;
-        egui::Window::new("Web Images").open(&mut open).default_size([960.0, 680.0]).min_width(620.0).collapsible(false).show(ctx, |ui| {
+        // never bigger than Lumen's window; the gallery scrolls inside it
+        let screen = ctx.screen_rect().size();
+        let max = Vec2::new((screen.x - 40.0).max(400.0), (screen.y - 60.0).max(300.0));
+        egui::Window::new("Web Images").open(&mut open)
+            .default_size([960.0_f32.min(max.x), 680.0_f32.min(max.y)])
+            .min_width(520.0_f32.min(max.x)).min_height(300.0_f32.min(max.y))
+            .max_width(max.x).max_height(max.y)
+            .resizable(true).constrain(true).collapsible(false).show(ctx, |ui| {
             // address bar
             ui.horizontal(|ui| {
                 let has = self.browser().is_some();
@@ -515,13 +522,18 @@ impl WebImages {
             });
             let mut save = None;
             let mut single: Option<(usize, bool)> = None;
-            egui::ScrollArea::vertical().auto_shrink(false).show(ui, |ui| {
-                ui.horizontal_wrapped(|ui| {
-                    ui.spacing_mut().item_spacing = Vec2::new(10.0, 10.0);
-                    for i in 0..self.cards.len() {
-                        if !self.visible(&self.cards[i]) {
-                            continue;
-                        }
+            // a grid that fits the window: as many columns as fit, scrolling down for the rest
+            let visible: Vec<usize> = (0..self.cards.len()).filter(|&i| self.visible(&self.cards[i])).collect();
+            let gap = 10.0;
+            let card_w = THUMB as f32 + 10.0 + 2.0 * 8.0 + 2.0;
+            let avail = ui.available_width() - 16.0; // room for the scroll bar
+            let cols = (((avail + gap) / (card_w + gap)).floor() as usize).max(1);
+            egui::ScrollArea::vertical().auto_shrink(false).max_height(ui.available_height()).show(ui, |ui| {
+                ui.set_max_width(avail);
+                for row in visible.chunks(cols) {
+                  ui.horizontal(|ui| {
+                    ui.spacing_mut().item_spacing = Vec2::new(gap, gap);
+                    for &i in row {
                         let fill = if self.cards[i].selected { theme.c("selection") } else { theme.c("alt_row") };
                         egui::Frame::group(ui.style()).fill(fill).corner_radius(8.0).inner_margin(8.0).show(ui, |ui| {
                             ui.set_width(THUMB as f32 + 10.0);
@@ -580,7 +592,9 @@ impl WebImages {
                             });
                         });
                     }
-                });
+                  });
+                  ui.add_space(gap);
+                }
             });
             if let Some(i) = save {
                 self.save_one(i);

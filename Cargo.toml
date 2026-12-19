@@ -1,0 +1,51 @@
+[workspace]
+resolver = "2"
+members = ["crates/lumen-core", "crates/lumen-plugin-sdk", "crates/lumen-plugins", "plugins/basic-filters", "crates/lumen-tools", "crates/lumen-app"]
+
+[workspace.package]
+version = "1.0.0-beta.3"
+edition = "2021"
+license = "MIT"
+authors = ["TRYPWiRE"]
+
+[workspace.dependencies]
+lumen-core = { path = "crates/lumen-core" }
+lumen-plugin-sdk = { path = "crates/lumen-plugin-sdk" }
+lumen-plugins = { path = "crates/lumen-plugins" }
+basic-filters = { path = "plugins/basic-filters" }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+rayon = "1.10"
+image = { version = "0.25", default-features = false, features = ["png", "jpeg", "webp", "gif", "bmp", "tiff", "ico"] }
+tiny-skia = "0.11"
+ab_glyph = "0.2"
+ttf-parser = "0.25"
+sha2 = "0.10"
+ed25519-dalek = { version = "2", features = ["rand_core"] }
+rand = "0.8"
+zip = { version = "2", default-features = false, features = ["deflate"] }
+ureq = { version = "2", features = ["native-certs"] }
+dirs = "6"
+gif = "0.13"
+hex = "0.4"
+base64 = "0.22"
+
+[profile.release]
+opt-level = 3
+lto = "thin"
+codegen-units = 4
+panic = "unwind"
+strip = true
+
+# keep dev builds usable for an image editor: optimise dependencies and the pixel code
+[profile.dev]
+opt-level = 1
+[profile.dev.package."*"]
+opt-level = 3
+
+# Plugins (WebAssembly): fully optimised, and a panic simply stops the plugin (the sandbox reports it)
+[profile.plugin]
+inherits = "release"
+panic = "abort"
+lto = true
+codegen-units = 1

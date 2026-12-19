@@ -1,0 +1,10 @@
+[package]
+name = "lumen-plugin-sdk"
+description = "Write Lumen plugins in Rust: they compile to sandboxed WebAssembly"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+authors.workspace = true
+
+[dependencies]
+serde_json.workspace = true

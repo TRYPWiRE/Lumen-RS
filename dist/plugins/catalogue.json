@@ -1,0 +1,32 @@
+{
+  "format": 1,
+  "published": 1797704070,
+  "plugins": [
+    {
+      "id": "basic-filters",
+      "name": "Basic Filters",
+      "version": "1.0.0",
+      "author": "Lumen",
+      "description": "Gaussian & Box Blur, Sharpen, Unsharp Mask, Add Noise and Mosaic filters, plus Brightness/Contrast, Posterize and Threshold adjustments.",
+      "min_app": "1.0.0-beta.1",
+      "size": 232951,
+      "sha256": "b168a45e0ab1f85cc2cd574149e79ac7975828d5863b1b72f208461b006ad244",
+      "url": "https://raw.githubusercontent.com/TRYPWiRE/Lumen-RS/main/dist/plugins/basic-filters-1.0.0.lumenplugin",
+      "preview_url": "https://raw.githubusercontent.com/TRYPWiRE/Lumen-RS/main/dist/plugins/previews/basic-filters.gif",
+      "preview_sha256": "edc8097bcf14449a464eacf5bae7d1cf6145139fc5643f5a1edb77e0b3b83e34",
+      "features": [
+        "Blur",
+        "Box Blur",
+        "Gaussian Blur",
+        "Sharpen",
+        "Unsharp Mask",
+        "Add Noise",
+        "Mosaic",
+        "Brightness/Contrast",
+        "Posterize",
+        "Threshold"
+      ],
+      "category": "Filters"
+    }
+  ]
+}

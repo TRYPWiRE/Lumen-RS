@@ -1,0 +1,224 @@
+{
+  "id": "basic-filters",
+  "name": "Basic Filters",
+  "version": "1.0.0",
+  "author": "Lumen",
+  "description": "Gaussian & Box Blur, Sharpen, Unsharp Mask, Add Noise and Mosaic filters, plus Brightness/Contrast, Posterize and Threshold adjustments.",
+  "min_app": "1.0.0-beta.1",
+  "abi": 1,
+  "category": "Filters",
+  "commands": [
+    {
+      "id": "blur",
+      "name": "Blur",
+      "menu": "Filter/Blur",
+      "description": "A light, quick blur.",
+      "params": []
+    },
+    {
+      "id": "box-blur",
+      "name": "Box Blur…",
+      "menu": "Filter/Blur",
+      "description": "Averages each pixel with its neighbours.",
+      "params": [
+        {
+          "id": "radius",
+          "label": "Radius",
+          "kind": "int",
+          "min": 1,
+          "max": 250,
+          "default": 3,
+          "unit": "px"
+        }
+      ],
+      "demo": {
+        "radius": 5
+      }
+    },
+    {
+      "id": "gaussian-blur",
+      "name": "Gaussian Blur…",
+      "menu": "Filter/Blur",
+      "description": "Smooth, natural-looking blur.",
+      "params": [
+        {
+          "id": "radius",
+          "label": "Radius",
+          "kind": "float",
+          "min": 0.1,
+          "max": 250,
+          "default": 2.0,
+          "step": 0.1,
+          "unit": "px"
+        }
+      ],
+      "demo": {
+        "radius": 4.0
+      }
+    },
+    {
+      "id": "sharpen",
+      "name": "Sharpen",
+      "menu": "Filter/Sharpen",
+      "description": "Crisper edges.",
+      "params": []
+    },
+    {
+      "id": "unsharp-mask",
+      "name": "Unsharp Mask…",
+      "menu": "Filter/Sharpen",
+      "description": "Precise sharpening.",
+      "params": [
+        {
+          "id": "amount",
+          "label": "Amount",
+          "kind": "int",
+          "min": 1,
+          "max": 500,
+          "default": 100,
+          "unit": "%"
+        },
+        {
+          "id": "radius",
+          "label": "Radius",
+          "kind": "float",
+          "min": 0.1,
+          "max": 100,
+          "default": 1.5,
+          "step": 0.1,
+          "unit": "px"
+        },
+        {
+          "id": "threshold",
+          "label": "Threshold",
+          "kind": "int",
+          "min": 0,
+          "max": 255,
+          "default": 0,
+          "unit": "levels"
+        }
+      ],
+      "demo": {
+        "amount": 160,
+        "radius": 1.5
+      }
+    },
+    {
+      "id": "add-noise",
+      "name": "Add Noise…",
+      "menu": "Filter/Noise",
+      "description": "Film-like grain.",
+      "params": [
+        {
+          "id": "amount",
+          "label": "Amount",
+          "kind": "float",
+          "min": 0,
+          "max": 100,
+          "default": 10,
+          "step": 0.5,
+          "unit": "%"
+        },
+        {
+          "id": "distribution",
+          "label": "Distribution",
+          "kind": "choice",
+          "options": [
+            "Uniform",
+            "Gaussian"
+          ],
+          "default": 1
+        },
+        {
+          "id": "mono",
+          "label": "Monochromatic",
+          "kind": "bool",
+          "default": false
+        }
+      ],
+      "demo": {
+        "amount": 28.0
+      }
+    },
+    {
+      "id": "mosaic",
+      "name": "Mosaic…",
+      "menu": "Filter/Pixelate",
+      "description": "Big square pixels.",
+      "params": [
+        {
+          "id": "cell",
+          "label": "Cell Size",
+          "kind": "int",
+          "min": 2,
+          "max": 200,
+          "default": 10,
+          "unit": "px"
+        }
+      ],
+      "demo": {
+        "cell": 12
+      }
+    },
+    {
+      "id": "brightness-contrast",
+      "name": "Brightness/Contrast…",
+      "menu": "Image/Adjustments",
+      "params": [
+        {
+          "id": "brightness",
+          "label": "Brightness",
+          "kind": "int",
+          "min": -150,
+          "max": 150,
+          "default": 0
+        },
+        {
+          "id": "contrast",
+          "label": "Contrast",
+          "kind": "int",
+          "min": -50,
+          "max": 100,
+          "default": 0
+        }
+      ],
+      "demo": {
+        "brightness": 45,
+        "contrast": 45
+      }
+    },
+    {
+      "id": "posterize",
+      "name": "Posterize…",
+      "menu": "Image/Adjustments",
+      "params": [
+        {
+          "id": "levels",
+          "label": "Levels",
+          "kind": "int",
+          "min": 2,
+          "max": 255,
+          "default": 4
+        }
+      ],
+      "demo": {
+        "levels": 3
+      }
+    },
+    {
+      "id": "threshold",
+      "name": "Threshold…",
+      "menu": "Image/Adjustments",
+      "params": [
+        {
+          "id": "level",
+          "label": "Threshold Level",
+          "kind": "int",
+          "min": 1,
+          "max": 255,
+          "default": 128
+        }
+      ]
+    }
+  ]
+}

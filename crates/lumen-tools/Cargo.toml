@@ -1,0 +1,21 @@
+[package]
+name = "lumen-tools"
+description = "Developer tools for Lumen: signing keys, plugin packages, the signed catalogue, previews and releases"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+authors.workspace = true
+publish = false
+
+[dependencies]
+lumen-plugins.workspace = true
+lumen-plugin-sdk.workspace = true
+basic-filters.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+ed25519-dalek.workspace = true
+rand.workspace = true
+hex.workspace = true
+gif.workspace = true
+color_quant = "1"
+ab_glyph.workspace = true

@@ -1,0 +1,8 @@
+# build output
+/target/
+/release/
+/dist/Lumen/
+
+# NEVER commit the private signing key - anyone with it could publish plugins and updates as you
+/keys/plugin_signing.key
+*.key.bak

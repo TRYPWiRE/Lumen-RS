@@ -1,0 +1,199 @@
+//! Lumen plugin SDK.
+//!
+//! A plugin is a Rust crate built for `wasm32-unknown-unknown`. It gets one picture (straight RGBA8) and the
+//! values the user picked in its dialog, changes the pixels in place, and returns. It can't open files, use the
+//! network or see anything else on the computer: Lumen only gives it the four functions in [`host`].
+//!
+//! ```ignore
+//! fn run(command: &str, params: &lumen_plugin_sdk::Params, img: &mut lumen_plugin_sdk::Image) -> Result<(), String> {
+//!     match command {
+//!         "invert" => { for p in img.pixels.chunks_exact_mut(4) { p[0] = 255 - p[0]; } Ok(()) }
+//!         _ => Err(format!("unknown command {command}")),
+//!     }
+//! }
+//! lumen_plugin_sdk::export_plugin!(run);
+//! ```
+
+pub const ABI_VERSION: i32 = 1;
+
+/// The picture a plugin works on: straight (not premultiplied) RGBA, 4 bytes a pixel, row by row.
+pub struct Image<'a> {
+    pub width: u32,
+    pub height: u32,
+    pub pixels: &'a mut [u8],
+}
+
+impl Image<'_> {
+    #[inline]
+    pub fn index(&self, x: u32, y: u32) -> usize {
+        ((y * self.width + x) * 4) as usize
+    }
+}
+
+/// The values from the plugin's dialog, by parameter id.
+pub struct Params(serde_json::Map<String, serde_json::Value>);
+
+impl Params {
+    pub fn parse(json: &[u8]) -> Params {
+        match serde_json::from_slice::<serde_json::Value>(json) {
+            Ok(serde_json::Value::Object(m)) => Params(m),
+            _ => Params(serde_json::Map::new()),
+        }
+    }
+    pub fn empty() -> Params {
+        Params(serde_json::Map::new())
+    }
+    pub fn with(mut self, key: &str, v: impl Into<serde_json::Value>) -> Params {
+        self.0.insert(key.to_string(), v.into());
+        self
+    }
+    pub fn f32(&self, key: &str, default: f32) -> f32 {
+        self.0.get(key).and_then(|v| v.as_f64()).map(|v| v as f32).filter(|v| v.is_finite()).unwrap_or(default)
+    }
+    pub fn int(&self, key: &str, default: i64) -> i64 {
+        self.0.get(key).and_then(|v| v.as_f64()).map(|v| v.round() as i64).unwrap_or(default)
+    }
+    pub fn bool(&self, key: &str, default: bool) -> bool {
+        self.0.get(key).and_then(|v| v.as_bool()).unwrap_or(default)
+    }
+    /// Index of the chosen option of a "choice" parameter.
+    pub fn choice(&self, key: &str, default: usize) -> usize {
+        self.0.get(key).and_then(|v| v.as_u64()).map(|v| v as usize).unwrap_or(default)
+    }
+    /// A colour parameter, "#rrggbb" or [r, g, b, a].
+    pub fn color(&self, key: &str, default: [u8; 4]) -> [u8; 4] {
+        match self.0.get(key) {
+            Some(serde_json::Value::String(s)) => {
+                let s = s.trim_start_matches('#');
+                if s.len() >= 6 {
+                    let v = |i: usize| u8::from_str_radix(&s[i..i + 2], 16).ok();
+                    if let (Some(r), Some(g), Some(b)) = (v(0), v(2), v(4)) {
+                        return [r, g, b, 255];
+                    }
+                }
+                default
+            }
+            Some(serde_json::Value::Array(a)) if a.len() >= 3 => {
+                let c = |i: usize| a.get(i).and_then(|v| v.as_u64()).unwrap_or(255).min(255) as u8;
+                [c(0), c(1), c(2), if a.len() > 3 { c(3) } else { 255 }]
+            }
+            _ => default,
+        }
+    }
+}
+
+/// What the plugin can ask of Lumen.
+pub mod host {
+    #[cfg(target_arch = "wasm32")]
+    #[link(wasm_import_module = "lumen")]
+    extern "C" {
+        #[link_name = "progress"]
+        fn host_progress(done: f32);
+        #[link_name = "cancelled"]
+        fn host_cancelled() -> i32;
+        #[link_name = "error"]
+        fn host_error(ptr: *const u8, len: usize);
+        #[link_name = "log"]
+        fn host_log(ptr: *const u8, len: usize);
+    }
+
+    /// Report how far along the work is, 0.0..=1.0 (shown as a progress bar).
+    pub fn progress(done: f32) {
+        #[cfg(target_arch = "wasm32")]
+        unsafe {
+            host_progress(done)
+        }
+        #[cfg(not(target_arch = "wasm32"))]
+        let _ = done;
+    }
+
+    /// True once the user pressed Cancel. Long loops should check it now and then and stop.
+    pub fn cancelled() -> bool {
+        #[cfg(target_arch = "wasm32")]
+        unsafe {
+            host_cancelled() != 0
+        }
+        #[cfg(not(target_arch = "wasm32"))]
+        false
+    }
+
+    pub fn error(msg: &str) {
+        #[cfg(target_arch = "wasm32")]
+        unsafe {
+            host_error(msg.as_ptr(), msg.len())
+        }
+        #[cfg(not(target_arch = "wasm32"))]
+        let _ = msg;
+    }
+
+    /// A message for the log (developers only).
+    pub fn log(msg: &str) {
+        #[cfg(target_arch = "wasm32")]
+        unsafe {
+            host_log(msg.as_ptr(), msg.len())
+        }
+        #[cfg(not(target_arch = "wasm32"))]
+        let _ = msg;
+    }
+}
+
+/// Generates the functions Lumen calls. `$run` is `fn(&str, &Params, &mut Image) -> Result<(), String>`.
+#[macro_export]
+macro_rules! export_plugin {
+    ($run:path) => {
+        #[no_mangle]
+        pub extern "C" fn lumen_abi_version() -> i32 {
+            $crate::ABI_VERSION
+        }
+
+        #[no_mangle]
+        pub extern "C" fn lumen_alloc(len: usize) -> *mut u8 {
+            let mut v: ::std::vec::Vec<u8> = ::std::vec::Vec::with_capacity(len.max(1));
+            let p = v.as_mut_ptr();
+            ::std::mem::forget(v);
+            p
+        }
+
+        #[no_mangle]
+        pub unsafe extern "C" fn lumen_free(ptr: *mut u8, len: usize) {
+            if !ptr.is_null() {
+                drop(::std::vec::Vec::from_raw_parts(ptr, 0, len.max(1)));
+            }
+        }
+
+        #[no_mangle]
+        pub unsafe extern "C" fn lumen_run(cmd: *const u8, cmd_len: usize, params: *const u8, params_len: usize,
+                                           img: *mut u8, width: u32, height: u32) -> i32 {
+            let cmd = ::std::slice::from_raw_parts(cmd, cmd_len);
+            let cmd = ::std::str::from_utf8(cmd).unwrap_or("");
+            let params = $crate::Params::parse(::std::slice::from_raw_parts(params, params_len));
+            let n = (width as usize) * (height as usize) * 4;
+            let mut image = $crate::Image { width, height, pixels: ::std::slice::from_raw_parts_mut(img, n) };
+            match $run(cmd, &params, &mut image) {
+                Ok(()) => 0,
+                Err(e) => {
+                    $crate::host::error(&e);
+                    1
+                }
+            }
+        }
+    };
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn params() {
+        let p = Params::parse(br##"{"r": 3.5, "n": 4, "on": true, "c": "#ff8000", "k": 2, "arr": [1,2,3]}"##);
+        assert_eq!(p.f32("r", 0.0), 3.5);
+        assert_eq!(p.int("n", 0), 4);
+        assert!(p.bool("on", false));
+        assert_eq!(p.color("c", [0; 4]), [255, 128, 0, 255]);
+        assert_eq!(p.color("arr", [0; 4]), [1, 2, 3, 255]);
+        assert_eq!(p.choice("k", 0), 2);
+        assert_eq!(p.f32("missing", 7.0), 7.0);
+        assert_eq!(Params::parse(b"garbage").f32("r", 1.0), 1.0);
+    }
+}

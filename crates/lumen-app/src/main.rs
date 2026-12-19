@@ -5,6 +5,8 @@
 
 mod actions;
 mod app;
+mod browser;
+mod web_images;
 mod dialogs;
 mod icons;
 mod jobs;

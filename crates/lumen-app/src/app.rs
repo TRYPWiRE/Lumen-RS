@@ -78,6 +78,7 @@ pub struct LumenApp {
     clipboard: Option<arboard::Clipboard>,
     pub about: Option<crate::dialogs::AboutArt>,
     last_title: String,
+    pub web: crate::web_images::WebImages,
 }
 
 impl LumenApp {
@@ -128,7 +129,12 @@ impl LumenApp {
             clipboard: None,
             about: None,
             last_title: String::new(),
+            web: Default::default(),
         };
+        #[cfg(feature = "native-web-images")]
+        if std::env::var_os("LUMEN_NATIVE_WEB_IMAGES").is_some() {
+            app.web.show_for("web-images", crate::web_images::Logic::Native);
+        }
         if app.settings.check_updates && !offline() {
             app.update.check(&cc.egui_ctx, false);
         }
@@ -497,10 +503,86 @@ impl LumenApp {
     }
 
     pub fn run_plugin(&mut self, ctx: &Context, plugin_id: &str, cmd: &str, params: Option<Map<String, Value>>) {
+        // plugins with their own window (e.g. Web Images) open it instead of running on the picture
+        let panel = self.plugins.reg().get(plugin_id).map(|p| p.package.manifest.panel.clone()).unwrap_or_default();
+        if !panel.is_empty() {
+            self.open_panel(plugin_id, &panel);
+            return;
+        }
         match plugins_ui::plugin_action(&self.plugins, plugin_id, cmd) {
             Ok(a) => self.run_action(ctx, a, Some(plugin_id.to_string()), params),
             Err(e) => self.error(e),
         }
+    }
+
+    pub fn open_panel(&mut self, plugin_id: &str, panel: &str) {
+        if panel != "web-images" {
+            return self.error("This plugin needs a newer Lumen.");
+        }
+        #[cfg(feature = "native-web-images")]
+        if std::env::var_os("LUMEN_NATIVE_WEB_IMAGES").is_some() {
+            self.web.show_for(plugin_id, crate::web_images::Logic::Native);
+            return;
+        }
+        let compiled = self.plugins.reg().get(plugin_id).map(|p| p.plugin());
+        match compiled {
+            Some(Ok(p)) => self.web.show_for(plugin_id, crate::web_images::Logic::Wasm(p)),
+            Some(Err(e)) => self.error(e.to_string()),
+            None => self.error("That plugin isn't installed any more."),
+        }
+    }
+
+    fn web_action(&mut self, a: crate::web_images::WebAction) {
+        use crate::web_images::WebAction;
+        let (images, as_layers) = match a {
+            WebAction::AddLayers(v) => (v, true),
+            WebAction::Open(v) => (v, false),
+        };
+        if images.is_empty() {
+            return self.error("Those images couldn't be read.");
+        }
+        let mut it = images.into_iter();
+        if !as_layers {
+            for (name, w, h, px) in it {
+                self.open_image_doc(name, w, h, &px);
+            }
+            return;
+        }
+        // nothing open to add layers to: the first image becomes the picture
+        if self.views.is_empty() {
+            if let Some((name, w, h, px)) = it.next() {
+                self.open_image_doc(name, w, h, &px);
+            }
+        }
+        let Some(v) = self.views.get_mut(self.active) else { return };
+        let st = &mut v.doc.state;
+        let mut n = 0;
+        for (name, w, h, px) in it {
+            let (cx, cy) = (st.w / 2, st.h / 2);
+            let base = if name.trim().is_empty() { "Layer" } else { name.trim() };
+            let taken = st.layers.iter().any(|l| l.name == base);
+            let mut l = Layer::new(if taken { st.unique_name(base) } else { base.to_string() });
+            l.write_doc(Rect::new(cx - w as i32 / 2, cy - h as i32 / 2, w as i32, h as i32), &px);
+            let at = (st.active + 1).min(st.layers.len());
+            st.layers.insert(at, l);
+            st.active = at;
+            n += 1;
+        }
+        if n > 0 {
+            v.doc.commit(if n == 1 { "Add Web Image" } else { "Add Web Images" });
+            self.toast(format!("Added {n} layer{}", if n == 1 { "" } else { "s" }));
+        }
+    }
+
+    fn open_image_doc(&mut self, name: String, w: u32, h: u32, px: &[u8]) {
+        if lumen_core::check_size(w, h).is_err() || px.len() != (w * h * 4) as usize {
+            return self.error(format!("{name} is too big to open."));
+        }
+        let mut d = Document::blank(name.clone(), w as i32, h as i32, None);
+        d.state.layers[0].name = name;
+        d.state.layers[0].write_doc(Rect::new(0, 0, w as i32, h as i32), px);
+        d.commit("Open");
+        self.add_view(View::new(d));
     }
 
     pub fn run_builtin(&mut self, ctx: &Context, id: &str) {
@@ -632,6 +714,17 @@ impl eframe::App for LumenApp {
         self.poll_filters(ctx);
         crate::dialogs::show(self, ctx);
         self.plugins.window(ctx, &self.theme.clone());
+        if let Some(bytes) = self.plugins.confirm_window(ctx, &self.theme.clone()) {
+            let r = self.plugins.reg().install(&bytes, plugins_ui::APP_VERSION).map_err(|e| e.to_string());
+            match r {
+                Ok(id) => self.toast(format!("Installed {id}.")),
+                Err(e) => self.error(e),
+            }
+        }
+        self.web.poll(ctx);
+        if let Some(a) = self.web.window(ctx, &self.theme.clone()) {
+            self.web_action(a);
+        }
         self.update.window(ctx, &self.theme.clone(), &mut self.settings);
         if self.update.quit_for_install {
             self.update.quit_for_install = false;
@@ -697,6 +790,18 @@ impl LumenApp {
 
     /// A .lumenplugin file dropped on the window or opened from disk. It still has to be signed by the Lumen key.
     pub fn install_plugin_file(&mut self, p: &Path) {
+        // a plugin that wants permissions is shown to the person first
+        if let Ok(bytes) = std::fs::read(p) {
+            if bytes.len() as u64 <= lumen_plugins::package::MAX_PACKAGE {
+                if let Ok(pkg) = lumen_plugins::Package::from_bytes(&bytes, lumen_plugins::trusted_key().as_ref()) {
+                    if !pkg.manifest.permissions.is_empty() {
+                        self.plugins.confirm = Some(plugins_ui::Confirm::File {
+                            name: pkg.manifest.name.clone(), permissions: pkg.manifest.permissions.clone(), bytes });
+                        return;
+                    }
+                }
+            }
+        }
         let r = std::fs::metadata(p).map_err(|e| e.to_string()).and_then(|m| {
             if m.len() > lumen_plugins::package::MAX_PACKAGE { Err("That file is too big to be a plugin.".to_string()) } else { Ok(()) }
         }).and_then(|_| std::fs::read(p).map_err(|e| e.to_string()))

@@ -33,7 +33,8 @@ fn plugin_items(app: &mut LumenApp, ui: &mut Ui, prefix: &[&str], skip: &[&str])
                     continue;
                 }
                 if path.len() == prefix.len() {
-                    direct.push((p.package.manifest.id.clone(), c.id.clone(), c.name.clone(), c.description.clone()));
+                    direct.push((p.package.manifest.id.clone(), c.id.clone(), c.name.clone(), c.description.clone(),
+                                 !p.package.manifest.panel.is_empty()));
                 } else {
                     let sub = path[prefix.len()].clone();
                     if !skip.contains(&sub.as_str()) && !subs.contains(&sub) {
@@ -51,8 +52,9 @@ fn plugin_items(app: &mut LumenApp, ui: &mut Ui, prefix: &[&str], skip: &[&str])
         });
     }
     let has_doc = !app.views.is_empty();
-    for (pid, cid, name, desc) in direct {
-        let mut r = ui.add_enabled(has_doc, egui::Button::new(&name));
+    for (pid, cid, name, desc, own_window) in direct {
+        // a plugin with its own window doesn't need a picture open
+        let mut r = ui.add_enabled(has_doc || own_window, egui::Button::new(&name));
         if !desc.is_empty() {
             r = r.on_hover_text(desc);
         }

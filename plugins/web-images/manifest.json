@@ -1,0 +1,15 @@
+{
+  "id": "web-images",
+  "name": "Web Images",
+  "version": "1.0.0",
+  "author": "Lumen",
+  "description": "Browse any web page in a real browser window, collect every image on it (lazy-loaded ones and full-size wiki files too), then save them with smart names, add them as layers or open them. Works on sites that block download tools, like Fandom wikis.",
+  "min_app": "1.0.0-beta.4",
+  "abi": 1,
+  "category": "Tools",
+  "permissions": ["browser"],
+  "panel": "web-images",
+  "commands": [
+    {"id": "open", "name": "Web Images…", "menu": "Plugins", "description": "Open the Web Images window."}
+  ]
+}

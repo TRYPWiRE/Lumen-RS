@@ -140,6 +140,13 @@ pub struct PluginManager {
     /// Install newer versions without asking once the catalogue arrives.
     pub auto_update: bool,
     auto_update_done: bool,
+    /// A plugin that asks for permissions, waiting for the person to allow it.
+    pub confirm: Option<Confirm>,
+}
+
+pub enum Confirm {
+    Download(Entry),
+    File { bytes: Vec<u8>, name: String, permissions: Vec<String> },
 }
 
 impl PluginManager {
@@ -161,6 +168,7 @@ impl PluginManager {
             notices: Vec::new(),
             auto_update: false,
             auto_update_done: false,
+            confirm: None,
         }
     }
 
@@ -205,6 +213,54 @@ impl PluginManager {
             let mut r = reg.lock().unwrap_or_else(|e| e.into_inner());
             r.install(&bytes, APP_VERSION).map_err(|e| e.to_string())
         }));
+    }
+
+    /// Install, first asking the person when the plugin wants permissions. An update that asks for nothing
+    /// new installs straight away.
+    pub fn ask_install(&mut self, ctx: &egui::Context, e: &Entry) {
+        let had: Vec<String> = self.reg().get(&e.id).map(|p| p.package.manifest.permissions.clone()).unwrap_or_default();
+        if e.permissions.iter().any(|p| !had.contains(p)) {
+            self.confirm = Some(Confirm::Download(e.clone()));
+        } else {
+            self.install(ctx, e);
+        }
+    }
+
+    /// The "allow this plugin to…?" box. Returns a verified file the person allowed, for the app to install.
+    pub fn confirm_window(&mut self, ctx: &egui::Context, theme: &Theme) -> Option<Vec<u8>> {
+        let c = self.confirm.as_ref()?;
+        let (name, perms) = match c {
+            Confirm::Download(e) => (e.name.clone(), e.permissions.clone()),
+            Confirm::File { name, permissions, .. } => (name.clone(), permissions.clone()),
+        };
+        let mut yes = false;
+        let mut no = false;
+        egui::Modal::new(egui::Id::new("plugin-permissions")).show(ctx, |ui| {
+            ui.set_width(420.0);
+            ui.heading(format!("Allow {name}?"));
+            ui.label(format!("{name} asks to:"));
+            for p in &perms {
+                ui.label(RichText::new(format!("•  {}", lumen_plugins::manifest::permission_text(p))).strong());
+            }
+            ui.add_space(4.0);
+            ui.label(RichText::new("It still can't read or change your files, or run anything else on your PC.").color(theme.c("text_dim")));
+            ui.add_space(8.0);
+            ui.horizontal(|ui| {
+                yes = ui.add(egui::Button::new(RichText::new("Allow and Install").color(theme.c("accent_text"))).fill(theme.c("accent"))).clicked();
+                no = ui.button("Cancel").clicked() || ui.input(|i| i.key_pressed(egui::Key::Escape));
+            });
+        });
+        if no {
+            self.confirm = None;
+        }
+        if yes {
+            match self.confirm.take() {
+                Some(Confirm::Download(e)) => self.install(ctx, &e),
+                Some(Confirm::File { bytes, .. }) => return Some(bytes),
+                None => {}
+            }
+        }
+        None
     }
 
     pub fn remove(&mut self, id: &str) -> Result<(), String> {
@@ -413,7 +469,7 @@ impl PluginManager {
                             ui.colored_label(ui.visuals().warn_fg_color, format!("Needs Lumen {} or newer - update Lumen first (Help ▸ Check for Updates).", e.min_app));
                         } else if newer {
                             if ui.add(egui::Button::new(RichText::new(format!("Update to {}", e.version)).color(theme.c("accent_text"))).fill(theme.c("accent"))).clicked() {
-                                self.install(ctx, e);
+                                self.ask_install(ctx, e);
                             }
                             ui.label(RichText::new(format!("You have {}", have.unwrap_or_default())).color(theme.c("text_dim")));
                         } else if have.is_some() {
@@ -422,9 +478,17 @@ impl PluginManager {
                                 if let Err(err) = self.remove(&e.id) { self.notices.push(err); }
                             }
                         } else if ui.add(egui::Button::new(RichText::new("Install").color(theme.c("accent_text"))).fill(theme.c("accent")).min_size(Vec2::new(90.0, 26.0))).clicked() {
-                            self.install(ctx, e);
+                            self.ask_install(ctx, e);
                         }
                     });
+                    if !e.permissions.is_empty() {
+                        ui.horizontal_wrapped(|ui| {
+                            ui.label(RichText::new("Needs permission to:").small().color(theme.c("text_dim")));
+                            for p in &e.permissions {
+                                ui.label(RichText::new(lumen_plugins::manifest::permission_text(p)).small().color(theme.c("text_dim")));
+                            }
+                        });
+                    }
                 });
             });
         });
@@ -455,6 +519,7 @@ impl PluginManager {
                 preview_url: String::new(), preview_sha256: String::new(),
                 features: m.commands.iter().map(|c| c.name.trim_end_matches('…').to_string()).collect(),
                 category: m.category.clone(),
+                permissions: m.permissions.clone(),
             };
             let newer = catalogue_entry.as_ref().is_some_and(|c| lumen_plugins::version_cmp(&c.version, &m.version).is_gt());
             if newer {

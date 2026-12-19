@@ -38,6 +38,9 @@ pub struct Entry {
     pub features: Vec<String>,
     #[serde(default)]
     pub category: String,
+    /// Permissions the plugin asks for (shown before installing).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub permissions: Vec<String>,
 }
 
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]

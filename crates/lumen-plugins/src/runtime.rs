@@ -50,6 +50,12 @@ fn engine() -> &'static Engine {
     })
 }
 
+struct Sandbox {
+    memory: wasmtime::Memory,
+    alloc: wasmtime::TypedFunc<i32, i32>,
+    instance: wasmtime::Instance,
+}
+
 /// Compiled plugin code, ready to run many times.
 #[derive(Clone)]
 pub struct Plugin {
@@ -87,7 +93,12 @@ struct HostState {
     error: Option<String>,
     started: Instant,
     log: Arc<Mutex<Vec<String>>>,
+    /// What a `lumen_call` handed back with `reply`.
+    reply: Option<Vec<u8>>,
 }
+
+/// Largest answer a plugin call may give.
+pub const MAX_REPLY: usize = 16 * 1024 * 1024;
 
 fn read_str(caller: &mut Caller<'_, HostState>, ptr: i32, len: i32) -> String {
     let len = (len.max(0) as usize).min(4096);
@@ -104,32 +115,41 @@ impl Plugin {
     pub fn compile(name: &str, wasm: &[u8], extra_memory_mb: u32) -> Result<Plugin> {
         let module = Module::new(engine(), wasm).map_err(|e| Error::Invalid(format!("{name}'s code is damaged: {e}")))?;
         for imp in module.imports() {
-            let ok = imp.module() == "lumen" && matches!(imp.name(), "progress" | "cancelled" | "error" | "log");
+            let ok = imp.module() == "lumen" && matches!(imp.name(), "progress" | "cancelled" | "error" | "log" | "reply");
             if !ok {
                 return Err(Error::Invalid(format!(
                     "{name} asks for something Lumen doesn't allow plugins to use ({}.{}), so it won't run.",
                     imp.module(), imp.name())));
             }
         }
-        for need in ["memory", "lumen_alloc", "lumen_run", "lumen_abi_version"] {
+        for need in ["memory", "lumen_alloc", "lumen_abi_version"] {
             if module.get_export(need).is_none() {
                 return Err(Error::Invalid(format!("{name} isn't a Lumen plugin (missing “{need}”).")));
             }
         }
+        if module.get_export("lumen_run").is_none() && module.get_export("lumen_call").is_none() {
+            return Err(Error::Invalid(format!("{name} isn't a Lumen plugin (it has nothing to run).")));
+        }
         Ok(Plugin { module, name: name.to_string(), extra_memory: (extra_memory_mb.min(2048) as usize) * 1024 * 1024 })
     }
 
-    /// Run `command` on straight RGBA `pixels` (changed in place).
-    pub fn run(&self, command: &str, params: &serde_json::Value, pixels: &mut [u8], width: u32, height: u32,
-               progress: Arc<Progress>) -> Result<()> {
-        let n = width as usize * height as usize * 4;
-        if pixels.len() != n || n == 0 {
-            return Err(Error::Runtime("Bad picture size.".into()));
+    fn stopped(&self, e: wasmtime::Error, store: &Store<HostState>) -> Error {
+        if store.data().progress.is_cancelled() {
+            Error::Cancelled
+        } else if store.data().started.elapsed() > TIME_LIMIT {
+            Error::Runtime(format!("{} took too long and was stopped.", self.name))
+        } else {
+            let msg = e.to_string();
+            if msg.contains("memory") || msg.contains("grow") {
+                Error::Runtime(format!("{} ran out of memory. Try a smaller picture or selection.", self.name))
+            } else {
+                Error::Runtime(format!("{} stopped with an error: {}", self.name, e.root_cause()))
+            }
         }
-        let memory_cap = (n * 2 + BASE_MEMORY + self.extra_memory).min(MAX_MEMORY);
-        if n * 2 > memory_cap {
-            return Err(Error::Runtime("The picture is too big for this plugin.".into()));
-        }
+    }
+
+    /// A fresh sandbox for one run: limited memory, the watchdog, and only Lumen's own functions.
+    fn start(&self, memory_cap: usize, progress: Arc<Progress>) -> Result<(Store<HostState>, Sandbox)> {
         let log = Arc::new(Mutex::new(Vec::new()));
         let state = HostState {
             limits: StoreLimitsBuilder::new().memory_size(memory_cap).instances(1).tables(4).memories(1)
@@ -138,6 +158,7 @@ impl Plugin {
             error: None,
             started: Instant::now(),
             log: log.clone(),
+            reply: None,
         };
         let mut store = Store::new(engine(), state);
         store.limiter(|s| &mut s.limits);
@@ -166,6 +187,18 @@ impl Plugin {
             let s = read_str(&mut c, p, l);
             c.data_mut().error = Some(s);
         }).map_err(rt)?;
+        linker.func_wrap("lumen", "reply", |mut c: Caller<'_, HostState>, p: i32, l: i32| {
+            let len = l.max(0) as usize;
+            if len > MAX_REPLY {
+                c.data_mut().error = Some("The plugin's answer was too big.".into());
+                return;
+            }
+            let Some(mem) = c.get_export("memory").and_then(|e| e.into_memory()) else { return };
+            let mut buf = vec![0u8; len];
+            if mem.read(&c, p as u32 as usize, &mut buf).is_ok() {
+                c.data_mut().reply = Some(buf);
+            }
+        }).map_err(rt)?;
         linker.func_wrap("lumen", "log", |mut c: Caller<'_, HostState>, p: i32, l: i32| {
             let s = read_str(&mut c, p, l);
             if let Ok(mut v) = c.data().log.lock() {
@@ -175,20 +208,7 @@ impl Plugin {
             }
         }).map_err(rt)?;
 
-        let stopped = |e: wasmtime::Error, store: &Store<HostState>| -> Error {
-            if store.data().progress.is_cancelled() {
-                Error::Cancelled
-            } else if store.data().started.elapsed() > TIME_LIMIT {
-                Error::Runtime(format!("{} took too long and was stopped.", self.name))
-            } else {
-                let msg = e.to_string();
-                if msg.contains("memory") || msg.contains("grow") {
-                    Error::Runtime(format!("{} ran out of memory. Try a smaller picture or selection.", self.name))
-                } else {
-                    Error::Runtime(format!("{} stopped with an error: {}", self.name, e.root_cause()))
-                }
-            }
-        };
+        let stopped = |e: wasmtime::Error, store: &Store<HostState>| self.stopped(e, store);
 
         let instance = linker.instantiate(&mut store, &self.module).map_err(|e| stopped(e, &store))?;
         let abi = instance.get_typed_func::<(), i32>(&mut store, "lumen_abi_version").map_err(rt)?
@@ -198,8 +218,55 @@ impl Plugin {
         }
         let memory = instance.get_memory(&mut store, "memory").ok_or_else(|| Error::Invalid("no memory".into()))?;
         let alloc = instance.get_typed_func::<i32, i32>(&mut store, "lumen_alloc").map_err(rt)?;
-        let run = instance.get_typed_func::<(i32, i32, i32, i32, i32, i32, i32), i32>(&mut store, "lumen_run").map_err(rt)?;
+        Ok((store, Sandbox { memory, alloc, instance }))
 
+    }
+
+    /// Ask a plugin something that isn't about pixels (e.g. "names for this image"): JSON in, JSON out.
+    /// Uses the plugin's `lumen_call` export; the answer comes back through `reply`.
+    pub fn call(&self, command: &str, input: &[u8], progress: Arc<Progress>) -> Result<Vec<u8>> {
+        if input.len() > MAX_REPLY {
+            return Err(Error::Runtime("Too much to send to the plugin.".into()));
+        }
+        let cap = (input.len() * 4 + BASE_MEMORY + self.extra_memory).min(MAX_MEMORY);
+        let (mut store, Sandbox { memory, alloc, instance }) = self.start(cap, progress)?;
+        let call = instance.get_typed_func::<(i32, i32, i32, i32), i32>(&mut store, "lumen_call")
+            .map_err(|_| Error::Invalid(format!("{} doesn't answer questions.", self.name)))?;
+        let put = |store: &mut Store<HostState>, data: &[u8]| -> Result<i32> {
+            let len = i32::try_from(data.len()).map_err(|_| Error::Runtime("Too big.".into()))?;
+            let ptr = alloc.call(&mut *store, len.max(1)).map_err(|e| self.stopped(e, store))?;
+            if ptr <= 0 {
+                return Err(Error::Runtime(format!("{} couldn't get memory.", self.name)));
+            }
+            memory.write(&mut *store, ptr as u32 as usize, data)
+                .map_err(|_| Error::Runtime(format!("{} gave a bad memory address.", self.name)))?;
+            Ok(ptr)
+        };
+        let c = put(&mut store, command.as_bytes())?;
+        let i = put(&mut store, input)?;
+        let code = call.call(&mut store, (c, command.len() as i32, i, input.len() as i32)).map_err(|e| self.stopped(e, &store))?;
+        if code != 0 {
+            return Err(Error::Runtime(store.data().error.clone().unwrap_or_else(|| format!("{} couldn't do that.", self.name))));
+        }
+        store.data_mut().reply.take().ok_or_else(|| Error::Runtime(format!("{} gave no answer.", self.name)))
+    }
+
+    /// Run `command` on straight RGBA `pixels` (changed in place).
+    pub fn run(&self, command: &str, params: &serde_json::Value, pixels: &mut [u8], width: u32, height: u32,
+               progress: Arc<Progress>) -> Result<()> {
+        let n = width as usize * height as usize * 4;
+        if pixels.len() != n || n == 0 {
+            return Err(Error::Runtime("Bad picture size.".into()));
+        }
+        let memory_cap = (n * 2 + BASE_MEMORY + self.extra_memory).min(MAX_MEMORY);
+        if n * 2 > memory_cap {
+            return Err(Error::Runtime("The picture is too big for this plugin.".into()));
+        }
+        let (mut store, sb) = self.start(memory_cap, progress.clone())?;
+        let Sandbox { memory, alloc, instance } = sb;
+        let stopped = |e: wasmtime::Error, store: &Store<HostState>| self.stopped(e, store);
+        let run = instance.get_typed_func::<(i32, i32, i32, i32, i32, i32, i32), i32>(&mut store, "lumen_run")
+            .map_err(|_| Error::Invalid(format!("{} has no picture commands.", self.name)))?;
         let params = serde_json::to_vec(params).unwrap_or_else(|_| b"{}".to_vec());
         let put = |store: &mut Store<HostState>, data: &[u8]| -> Result<i32> {
             let len = i32::try_from(data.len()).map_err(|_| Error::Runtime("Too big.".into()))?;
@@ -293,6 +360,36 @@ mod tests {
         (func (export "lumen_abi_version") (result i32) (i32.const 1))
         (func (export "lumen_alloc") (param i32) (result i32) (i32.const 1024))
         (func (export "lumen_run") (param i32 i32 i32 i32 i32 i32 i32) (result i32) (i32.const 0)))"#;
+
+    /// Answers "upper" by sending back its input in capitals.
+    const ECHO: &str = r#"
+      (module
+        (import "lumen" "reply" (func $reply (param i32 i32)))
+        (memory (export "memory") 1)
+        (global $next (mut i32) (i32.const 1024))
+        (func (export "lumen_abi_version") (result i32) (i32.const 1))
+        (func (export "lumen_alloc") (param $n i32) (result i32)
+          (local $p i32) (local.set $p (global.get $next))
+          (global.set $next (i32.add (global.get $next) (i32.add (local.get $n) (i32.const 16)))) (local.get $p))
+        (func (export "lumen_call") (param $c i32) (param $cl i32) (param $i i32) (param $il i32) (result i32)
+          (local $k i32) (local $b i32)
+          (block $out (loop $l
+            (br_if $out (i32.ge_u (local.get $k) (local.get $il)))
+            (local.set $b (i32.load8_u (i32.add (local.get $i) (local.get $k))))
+            (if (i32.and (i32.ge_u (local.get $b) (i32.const 97)) (i32.le_u (local.get $b) (i32.const 122)))
+              (then (i32.store8 (i32.add (local.get $i) (local.get $k)) (i32.sub (local.get $b) (i32.const 32)))))
+            (local.set $k (i32.add (local.get $k) (i32.const 1))) (br $l)))
+          (call $reply (local.get $i) (local.get $il))
+          (i32.const 0)))"#;
+
+    #[test]
+    fn calls_return_answers() {
+        let p = Plugin::compile("echo", &wat::parse_str(ECHO).unwrap(), 0).unwrap();
+        assert_eq!(p.call("upper", b"loaded 1", Progress::new()).unwrap(), b"LOADED 1");
+        let inv = Plugin::compile("invert", &wat::parse_str(INVERT).unwrap(), 0).unwrap();
+        assert!(inv.call("x", b"{}", Progress::new()).is_err(), "no lumen_call export");
+        assert!(p.run("x", &serde_json::json!({}), &mut [0u8; 4], 1, 1, Progress::new()).is_err(), "no lumen_run export");
+    }
 
     #[test]
     fn runs_a_plugin_in_place() {

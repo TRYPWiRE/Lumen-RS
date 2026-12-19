@@ -95,6 +95,18 @@ pub mod host {
         fn host_error(ptr: *const u8, len: usize);
         #[link_name = "log"]
         fn host_log(ptr: *const u8, len: usize);
+        #[link_name = "reply"]
+        fn host_reply(ptr: *const u8, len: usize);
+    }
+
+    /// Hand back the answer to a `call` (done for you by `export_plugin!(call = …)`).
+    pub fn reply(data: &[u8]) {
+        #[cfg(target_arch = "wasm32")]
+        unsafe {
+            host_reply(data.as_ptr(), data.len())
+        }
+        #[cfg(not(target_arch = "wasm32"))]
+        let _ = data;
     }
 
     /// Report how far along the work is, 0.0..=1.0 (shown as a progress bar).
@@ -137,10 +149,38 @@ pub mod host {
     }
 }
 
-/// Generates the functions Lumen calls. `$run` is `fn(&str, &Params, &mut Image) -> Result<(), String>`.
+/// Generates the functions Lumen calls.
+///
+/// - `export_plugin!(run)` or `export_plugin!(run = run)`: picture commands,
+///   `fn(&str, &Params, &mut Image) -> Result<(), String>`.
+/// - `export_plugin!(call = call)`: questions that aren't about pixels (JSON in, JSON out),
+///   `fn(&str, &[u8]) -> Result<Vec<u8>, String>`.
+/// - `export_plugin!(run = run, call = call)`: both.
 #[macro_export]
 macro_rules! export_plugin {
+    (run = $run:path, call = $call:path) => {
+        $crate::__lumen_common!();
+        $crate::__lumen_run!($run);
+        $crate::__lumen_call!($call);
+    };
+    (call = $call:path) => {
+        $crate::__lumen_common!();
+        $crate::__lumen_call!($call);
+    };
+    (run = $run:path) => {
+        $crate::__lumen_common!();
+        $crate::__lumen_run!($run);
+    };
     ($run:path) => {
+        $crate::__lumen_common!();
+        $crate::__lumen_run!($run);
+    };
+}
+
+#[doc(hidden)]
+#[macro_export]
+macro_rules! __lumen_common {
+    () => {
         #[no_mangle]
         pub extern "C" fn lumen_abi_version() -> i32 {
             $crate::ABI_VERSION
@@ -160,7 +200,13 @@ macro_rules! export_plugin {
                 drop(::std::vec::Vec::from_raw_parts(ptr, 0, len.max(1)));
             }
         }
+    };
+}
 
+#[doc(hidden)]
+#[macro_export]
+macro_rules! __lumen_run {
+    ($run:path) => {
         #[no_mangle]
         pub unsafe extern "C" fn lumen_run(cmd: *const u8, cmd_len: usize, params: *const u8, params_len: usize,
                                            img: *mut u8, width: u32, height: u32) -> i32 {
@@ -171,6 +217,28 @@ macro_rules! export_plugin {
             let mut image = $crate::Image { width, height, pixels: ::std::slice::from_raw_parts_mut(img, n) };
             match $run(cmd, &params, &mut image) {
                 Ok(()) => 0,
+                Err(e) => {
+                    $crate::host::error(&e);
+                    1
+                }
+            }
+        }
+    };
+}
+
+#[doc(hidden)]
+#[macro_export]
+macro_rules! __lumen_call {
+    ($call:path) => {
+        #[no_mangle]
+        pub unsafe extern "C" fn lumen_call(cmd: *const u8, cmd_len: usize, input: *const u8, input_len: usize) -> i32 {
+            let cmd = ::std::str::from_utf8(::std::slice::from_raw_parts(cmd, cmd_len)).unwrap_or("");
+            let input = ::std::slice::from_raw_parts(input, input_len);
+            match $call(cmd, input) {
+                Ok(out) => {
+                    $crate::host::reply(&out);
+                    0
+                }
                 Err(e) => {
                     $crate::host::error(&e);
                     1

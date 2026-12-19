@@ -242,6 +242,7 @@ fn catalogue() {
             preview_sha256,
             features: m.commands.iter().map(|c| c.name.trim_end_matches('…').to_string()).collect(),
             category: m.category.clone(),
+            permissions: m.permissions.clone(),
         });
     }
     let published = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0);

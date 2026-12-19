@@ -24,7 +24,15 @@ dirs.workspace = true
 eframe = { version = "0.31.1", default-features = false, features = ["glow", "default_fonts", "x11", "wayland"] }
 egui = "0.31.1"
 rfd = "0.15"
+tungstenite = { version = "0.30", default-features = false, features = ["handshake"] }
+base64.workspace = true
+ureq.workspace = true
+web-images = { workspace = true, optional = true }
 arboard = { version = "3", default-features = false, features = ["image-data"] }
+
+[features]
+# For testing only: run the Web Images plugin's code directly instead of its signed WebAssembly package.
+native-web-images = ["dep:web-images"]
 
 [target.'cfg(windows)'.dependencies]
 windows-sys = { version = "0.59", features = ["Win32_Foundation", "Win32_System_Threading", "Win32_Security"] }

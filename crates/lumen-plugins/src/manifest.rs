@@ -24,6 +24,24 @@ pub struct Manifest {
     /// Catalogue section, e.g. "Filters", "Adjustments", "AI".
     #[serde(default)]
     pub category: String,
+    /// What the plugin may use beyond pictures. Lumen lists these and asks before installing.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub permissions: Vec<String>,
+    /// A window Lumen provides for this plugin (e.g. "web-images"); the plugin supplies its logic.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub panel: String,
+}
+
+/// Permissions a plugin can ask for, and how Lumen explains them before installing.
+pub const PERMISSIONS: &[(&str, &str)] = &[
+    ("browser", "Open web pages in a browser window (Microsoft Edge or Chrome, using its own Lumen profile), read the pages you open there, and download their images"),
+];
+
+/// Windows Lumen can provide for plugins, and the permission each needs.
+pub const PANELS: &[(&str, &str)] = &[("web-images", "browser")];
+
+pub fn permission_text(p: &str) -> &'static str {
+    PERMISSIONS.iter().find(|(k, _)| *k == p).map(|(_, t)| *t).unwrap_or("Something this Lumen doesn't know about")
 }
 
 /// Top-level menus a plugin may add to. Anything else goes under Plugins.
@@ -126,6 +144,17 @@ impl Manifest {
         if self.author.len() > 80 || self.description.len() > 2000 || self.category.len() > 40 || self.min_app.len() > 32 {
             return Err(crate::Error::Invalid("The plugin's details are too long.".into()));
         }
+        if let Some(p) = self.permissions.iter().find(|p| !PERMISSIONS.iter().any(|(k, _)| k == p)) {
+            return Err(crate::Error::Invalid(format!("The plugin asks for “{p}”, which this Lumen doesn't offer - update Lumen.")));
+        }
+        if !self.panel.is_empty() {
+            match PANELS.iter().find(|(k, _)| *k == self.panel) {
+                None => return Err(crate::Error::Invalid(format!("The plugin needs a newer Lumen (window “{}”).", self.panel))),
+                Some((_, need)) if !self.permissions.iter().any(|p| p == need) =>
+                    return Err(crate::Error::Invalid("The plugin's window needs a permission it doesn't ask for.".into())),
+                _ => {}
+            }
+        }
         if self.version.trim().is_empty() || self.version.len() > 32 {
             return Err(crate::Error::Invalid("The plugin needs a version.".into()));
         }
@@ -187,6 +216,9 @@ mod tests {
         assert!(Manifest::parse(br#"{"id":"ok","name":"x","version":"1","commands":[{"id":"a","name":"A","params":[
             {"id":"r","label":"R","kind":"int","min":5,"max":1,"default":3}]}]}"#).is_err(), "min > max");
         assert!(Manifest::parse(br#"{"id":"ok","name":"x","version":"1","commands":[{"id":"a","name":"A"},{"id":"a","name":"B"}]}"#).is_err());
+        assert!(Manifest::parse(br#"{"id":"ok","name":"x","version":"1","permissions":["files"]}"#).is_err(), "unknown permission");
+        assert!(Manifest::parse(br#"{"id":"ok","name":"x","version":"1","panel":"web-images"}"#).is_err(), "panel without permission");
+        assert!(Manifest::parse(br#"{"id":"ok","name":"x","version":"1","panel":"web-images","permissions":["browser"]}"#).is_ok());
         let c = Command { id: "x".into(), name: "X".into(), menu: "Edit/Danger".into(), description: String::new(), params: vec![], preview: true, demo: None };
         assert_eq!(c.menu_path(), vec!["Plugins", "Edit", "Danger"]);
     }

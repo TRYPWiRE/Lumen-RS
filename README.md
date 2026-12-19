@@ -46,6 +46,20 @@ The version number is in the root `Cargo.toml` (`[workspace.package] version`).
 
 `publish.bat` creates the `TRYPWiRE/Lumen-RS` repo the first time. It's a separate repo from the Python Lumen, so the old app's updater doesn't pick up these releases by accident. After publishing, it opens the App Updates bot (`..\UpdatesBot\announce.py`, or the folder in the `UPDATESBOT_DIR` environment variable) so you can check the post before it goes to Discord.
 
+## Plugins so far
+
+| Plugin | What it does |
+|---|---|
+| **Basic Filters** | Blur, Box Blur, Gaussian Blur, Sharpen, Unsharp Mask, Add Noise, Mosaic, Brightness/Contrast, Posterize, Threshold. |
+| **Web Images** | Opens pages in a real **Microsoft Edge** window (or Chrome), using its own Lumen profile so your logins stay signed in. It collects every image on the page, including lazy-loaded images and full-size wiki files, and gets past bot checks such as Fandom's and Cloudflare's. You can then save the images with smart names ("Loaded 1", "In The End"), add them as layers, or open them. Before installing, Lumen asks permission for it to use the browser. |
+
+How Web Images gets past bot checks:
+1. Images the page already loaded are read straight from the browser's memory.
+2. Anything else is downloaded with the browser's own identity (cookies, user agent).
+3. If a site still refuses, a minimised helper tab of the same browser opens the image, just as a person would, and waits out any "checking your browser" page.
+
+It also asks the browser to redraw formats Lumen can't read (AVIF, SVG) as PNG.
+
 ## Writing a plugin
 
 1. Copy `plugins/basic-filters` to `plugins/<your-id>` and change the `name` in its `Cargo.toml` to the same id.
@@ -57,7 +71,8 @@ The version number is in the root `Cargo.toml` (`[workspace.package] version`).
 4. Write `run(command, params, image)` in `src/lib.rs`. It gets straight RGBA pixels and changes them in place. To report progress and support Cancel, call `host::progress` and check `host::cancelled()` now and then.
 5. Run `build_plugins.bat`. It compiles the plugin to WebAssembly, runs it in the sandbox to make the preview, signs it, and adds it to the catalogue. Then run `publish_plugins.bat`.
 
-Plugins can only use the four functions Lumen gives them: `progress`, `cancelled`, `error` and `log`. If a plugin asks for anything else, it's refused when it loads. Each run gets a fresh sandbox, with memory capped at twice the picture plus 256 MB and a 15-minute limit; Cancel stops it within 25 ms.
+Plugins can only use the five functions Lumen gives them: `progress`, `cancelled`, `error`, `log` and `reply`.
+A plugin can also answer questions that aren't about pixels: `export_plugin!(call = …)` takes JSON in and gives JSON out. Web Images uses this. Anything more, such as a browser window, is a **permission** listed in `manifest.json`, which Lumen explains and asks the person about before installing. If a plugin asks for anything else, it's refused when it loads. Each run gets a fresh sandbox, with memory capped at twice the picture plus 256 MB and a 15-minute limit; Cancel stops it within 25 ms.
 
 ## Moving Python Lumen users over
 

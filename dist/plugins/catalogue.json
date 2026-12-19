@@ -1,6 +1,6 @@
 {
   "format": 1,
-  "published": 1797704070,
+  "published": 1797715835,
   "plugins": [
     {
       "id": "basic-filters",
@@ -27,6 +27,26 @@
         "Threshold"
       ],
       "category": "Filters"
+    },
+    {
+      "id": "web-images",
+      "name": "Web Images",
+      "version": "1.0.0",
+      "author": "Lumen",
+      "description": "Browse any web page in a real browser window, collect every image on it (lazy-loaded ones and full-size wiki files too), then save them with smart names, add them as layers or open them. Works on sites that block download tools, like Fandom wikis.",
+      "min_app": "1.0.0-beta.4",
+      "size": 213149,
+      "sha256": "6f5c407950b9b106fe8dd2943c53b710b8d728ee9c19f124354f17e6bd559a86",
+      "url": "https://raw.githubusercontent.com/TRYPWiRE/Lumen-RS/main/dist/plugins/web-images-1.0.0.lumenplugin",
+      "preview_url": "https://raw.githubusercontent.com/TRYPWiRE/Lumen-RS/main/dist/plugins/previews/web-images.gif",
+      "preview_sha256": "bedab5e493c689f09502dceff57aa5d37055690bed2c2ef8bb812f91a724e28c",
+      "features": [
+        "Web Images"
+      ],
+      "category": "Tools",
+      "permissions": [
+        "browser"
+      ]
     }
   ]
 }

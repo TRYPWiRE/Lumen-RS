@@ -43,13 +43,25 @@ struct Loaded {
     w: u32,
     h: u32,
     thumb: egui::ColorImage,
+    /// Preview frames of a moving image (GIF, WebP, APNG) with how long each shows, in seconds.
+    anim: Vec<(egui::ColorImage, f32)>,
+    /// Frames in the original (the preview may use fewer).
+    frame_count: usize,
     bytes: Arc<Vec<u8>>,
     ext: &'static str,
 }
 
+/// Most preview frames kept for one moving image (spread across the whole animation).
+const MAX_PREVIEW_FRAMES: usize = 60;
+/// Most frames read from one file, and most pixels decoded across them.
+const MAX_FRAMES: usize = 1000;
+const MAX_ANIM_PIXELS: u64 = 600_000_000;
+
 enum Load {
     Waiting,
-    Ready { tex: egui::TextureHandle, w: u32, h: u32, bytes: Arc<Vec<u8>>, ext: &'static str },
+    Ready { tex: egui::TextureHandle, w: u32, h: u32, bytes: Arc<Vec<u8>>, ext: &'static str,
+            /// Moving images: the preview frames and their timing (total length in seconds).
+            frames: Vec<(egui::TextureHandle, f32)>, total: f32, frame_count: usize },
     Failed(String),
 }
 
@@ -95,6 +107,8 @@ pub struct WebImages {
     style: String,
     scroll_first: bool,
     min_size: u32,
+    /// 0 all images, 1 still only, 2 moving only
+    show: u8,
     gen: u64,
     queue: Arc<Mutex<VecDeque<(u64, usize, String, Vec<String>)>>>,
     tx: Sender<LoadMsg>,
@@ -123,6 +137,7 @@ impl Default for WebImages {
             style: "spaced".into(),
             scroll_first: true,
             min_size: 32,
+            show: 0,
             gen: 0,
             queue: Arc::new(Mutex::new(VecDeque::new())),
             tx,
@@ -155,14 +170,89 @@ fn normalise_url(s: &str) -> String {
 }
 
 /// Decode, check and shrink an image for the gallery.
+fn shrink(img: &image::RgbaImage) -> egui::ColorImage {
+    let (w, h) = img.dimensions();
+    let scale = (THUMB as f32 / w.max(h) as f32).min(1.0);
+    let (tw, th) = (((w as f32 * scale) as u32).max(1), ((h as f32 * scale) as u32).max(1));
+    let small = if scale < 1.0 { image::imageops::thumbnail(img, tw, th) } else { img.clone() };
+    egui::ColorImage::from_rgba_unmultiplied([small.width() as usize, small.height() as usize], small.as_raw())
+}
+
+/// All frames of an animated GIF, WebP or APNG (composited, as browsers show them) with their delays in
+/// seconds. None for a still image.
+pub fn animation_frames(bytes: &[u8]) -> Option<Vec<(image::RgbaImage, f32)>> {
+    use image::codecs::{gif::GifDecoder, png::PngDecoder, webp::WebPDecoder};
+    use image::AnimationDecoder;
+    let cur = || std::io::Cursor::new(bytes);
+    let frames = match image::guess_format(bytes).ok()? {
+        image::ImageFormat::Gif => GifDecoder::new(cur()).ok()?.into_frames(),
+        image::ImageFormat::WebP => {
+            let d = WebPDecoder::new(cur()).ok()?;
+            if !d.has_animation() {
+                return None;
+            }
+            d.into_frames()
+        }
+        image::ImageFormat::Png => {
+            let d = PngDecoder::new(cur()).ok()?;
+            if !d.is_apng().ok()? {
+                return None;
+            }
+            d.apng().ok()?.into_frames()
+        }
+        _ => return None,
+    };
+    let mut out = Vec::new();
+    let mut pixels = 0u64;
+    for f in frames.take(MAX_FRAMES) {
+        let Ok(f) = f else { break }; // a damaged frame ends the animation; what came before still plays
+        let (n, d) = f.delay().numer_denom_ms();
+        let ms = if d == 0 { 100.0 } else { n as f32 / d as f32 };
+        // like browsers: "as fast as possible" (0-10 ms) means 100 ms
+        let secs = if ms <= 10.0 { 0.1 } else { ms / 1000.0 };
+        let img = f.into_buffer();
+        pixels += img.width() as u64 * img.height() as u64;
+        if pixels > MAX_ANIM_PIXELS {
+            break;
+        }
+        out.push((img, secs));
+    }
+    (out.len() > 1).then_some(out)
+}
+
+/// Spread up to `max` preview frames across the animation, each lasting as long as the frames it stands for.
+fn pick_frames(frames: Vec<(image::RgbaImage, f32)>, max: usize) -> Vec<(egui::ColorImage, f32)> {
+    let n = frames.len();
+    let step = n.div_ceil(max).max(1);
+    let mut out = Vec::new();
+    let mut it = frames.into_iter().peekable();
+    while it.peek().is_some() {
+        let mut group: Vec<(image::RgbaImage, f32)> = Vec::with_capacity(step);
+        for _ in 0..step {
+            match it.next() {
+                Some(f) => group.push(f),
+                None => break,
+            }
+        }
+        let time: f32 = group.iter().map(|g| g.1).sum();
+        out.push((shrink(&group[0].0), time));
+    }
+    out
+}
+
+/// Decode, check and shrink an image for the gallery (every frame, for moving images).
 fn prepare(bytes: Vec<u8>) -> Result<Loaded, String> {
     let (w, h, px, fmt) = lumen_core::io::decode(&bytes, None).map_err(|e| e.to_string())?;
     let img = image::RgbaImage::from_raw(w, h, px).ok_or("bad image")?;
-    let scale = (THUMB as f32 / w.max(h) as f32).min(1.0);
-    let (tw, th) = (((w as f32 * scale) as u32).max(1), ((h as f32 * scale) as u32).max(1));
-    let small = if scale < 1.0 { image::imageops::thumbnail(&img, tw, th) } else { img };
-    let thumb = egui::ColorImage::from_rgba_unmultiplied([small.width() as usize, small.height() as usize], small.as_raw());
-    Ok(Loaded { w, h, thumb, bytes: Arc::new(bytes), ext: fmt.ext() })
+    let thumb = shrink(&img);
+    let (anim, frame_count) = match animation_frames(&bytes) {
+        Some(f) => {
+            let n = f.len();
+            (pick_frames(f, MAX_PREVIEW_FRAMES), n)
+        }
+        None => (Vec::new(), 1),
+    };
+    Ok(Loaded { w, h, thumb, anim, frame_count, bytes: Arc::new(bytes), ext: fmt.ext() })
 }
 
 impl WebImages {
@@ -306,7 +396,11 @@ impl WebImages {
             self.cards[i].load = match r {
                 Ok(l) => {
                     let tex = ctx.load_texture(format!("web{g}-{i}"), l.thumb, egui::TextureOptions::LINEAR);
-                    Load::Ready { tex, w: l.w, h: l.h, bytes: l.bytes, ext: l.ext }
+                    let frames: Vec<(egui::TextureHandle, f32)> = l.anim.into_iter().enumerate()
+                        .map(|(k, (img, d))| (ctx.load_texture(format!("web{g}-{i}-f{k}"), img, egui::TextureOptions::LINEAR), d))
+                        .collect();
+                    let total = frames.iter().map(|f| f.1).sum();
+                    Load::Ready { tex, w: l.w, h: l.h, bytes: l.bytes, ext: l.ext, frames, total, frame_count: l.frame_count }
                 }
                 Err(e) => Load::Failed(e),
             };
@@ -345,8 +439,13 @@ impl WebImages {
 
     fn visible(&self, c: &Card) -> bool {
         match &c.load {
-            Load::Ready { w, h, .. } => (*w).max(*h) >= self.min_size,
-            _ => true,
+            Load::Ready { w, h, frame_count, .. } => (*w).max(*h) >= self.min_size
+                && match self.show {
+                    1 => *frame_count <= 1,
+                    2 => *frame_count > 1,
+                    _ => true,
+                },
+            _ => self.show == 0,
         }
     }
 
@@ -475,6 +574,11 @@ impl WebImages {
                 ui.separator();
                 ui.label("Hide smaller than");
                 ui.add(egui::DragValue::new(&mut self.min_size).range(0..=2000).suffix(" px"));
+                ui.separator();
+                ui.label("Show");
+                for (k, label) in [(0u8, "All"), (1, "Still"), (2, "Moving")] {
+                    ui.selectable_value(&mut self.show, k, label);
+                }
             });
             if self.collecting.is_some() || self.launching.is_some() {
                 ui.horizontal(|ui| { ui.spinner(); ui.label(&self.status); });
@@ -522,6 +626,10 @@ impl WebImages {
             });
             let mut save = None;
             let mut single: Option<(usize, bool)> = None;
+            let time = ctx.input(|i| i.time);
+            if self.cards.iter().any(|c| matches!(&c.load, Load::Ready { frames, .. } if frames.len() > 1)) {
+                ctx.request_repaint_after(Duration::from_millis(30));
+            }
             // a grid that fits the window: as many columns as fit, scrolling down for the rest
             let visible: Vec<usize> = (0..self.cards.len()).filter(|&i| self.visible(&self.cards[i])).collect();
             let gap = 10.0;
@@ -545,7 +653,20 @@ impl WebImages {
                                     Load::Waiting => {
                                         ui.put(egui::Rect::from_center_size(r.center(), Vec2::splat(22.0)), egui::Spinner::new());
                                     }
-                                    Load::Ready { tex, .. } => {
+                                    Load::Ready { tex, frames, total, .. } => {
+                                        // moving images play in the preview
+                                        let tex = if frames.len() > 1 && *total > 0.0 {
+                                            let mut t = (time % *total as f64) as f32;
+                                            let mut pick = &frames[0].0;
+                                            for (f, d) in frames {
+                                                pick = f;
+                                                if t < *d { break; }
+                                                t -= d;
+                                            }
+                                            pick
+                                        } else {
+                                            tex
+                                        };
                                         let s = tex.size_vec2();
                                         let k = (THUMB as f32 / s.x.max(s.y)).min(1.0);
                                         let ir = egui::Rect::from_center_size(r.center(), s * k);
@@ -566,8 +687,13 @@ impl WebImages {
                                 ui.horizontal(|ui| {
                                     let ready = matches!(c.load, Load::Ready { .. });
                                     ui.add_enabled(ready, egui::Checkbox::without_text(&mut c.selected));
-                                    if let Load::Ready { w, h, ext, .. } = &c.load {
+                                    if let Load::Ready { w, h, ext, frame_count, .. } = &c.load {
                                         ui.label(RichText::new(format!("{w}×{h} {}", ext.to_uppercase())).small().color(theme.c("text_dim")));
+                                        if *frame_count > 1 {
+                                            egui::Frame::new().fill(theme.c("accent")).corner_radius(6.0).inner_margin(egui::Margin::symmetric(5, 0)).show(ui, |ui| {
+                                                ui.label(RichText::new(format!("▶ {frame_count} frames")).small().color(theme.c("accent_text")));
+                                            });
+                                        }
                                     }
                                 });
                                 // the name: type your own or pick a suggestion
@@ -648,4 +774,37 @@ fn load_one(b: &Browser, url: &str, alts: &[String], referer: &str) -> Result<Lo
         }
     }
     Err(first_err.unwrap_or_else(|| "Couldn't load it.".into()))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn gif(n: usize, delay_cs: u16) -> Vec<u8> {
+        let mut out = Vec::new();
+        {
+            let mut e = gif::Encoder::new(&mut out, 8, 8, &[0, 0, 0, 255, 255, 255]).unwrap();
+            for k in 0..n {
+                let mut f = gif::Frame::from_indexed_pixels(8, 8, vec![(k % 2) as u8; 64], None);
+                f.delay = delay_cs;
+                e.write_frame(&f).unwrap();
+            }
+        }
+        out
+    }
+
+    #[test]
+    fn moving_images_are_read_frame_by_frame() {
+        let f = animation_frames(&gif(5, 8)).expect("animated");
+        assert_eq!(f.len(), 5);
+        assert!((f[0].1 - 0.08).abs() < 1e-4);
+        assert!(animation_frames(&gif(1, 8)).is_none(), "one frame is a still image");
+        let fast = animation_frames(&gif(3, 0)).unwrap();
+        assert!((fast[0].1 - 0.1).abs() < 1e-4, "0 ms plays at 100 ms, like browsers");
+        let l = prepare(gif(150, 4)).unwrap();
+        assert_eq!(l.frame_count, 150);
+        assert!(l.anim.len() <= MAX_PREVIEW_FRAMES);
+        let total: f32 = l.anim.iter().map(|a| a.1).sum();
+        assert!((total - 6.0).abs() < 0.01, "the preview keeps the animation's length: {total}");
+    }
 }

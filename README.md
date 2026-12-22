@@ -72,7 +72,7 @@ The AI tools download their engine (Microsoft's ONNX Runtime, from GitHub) and m
 | **Overlay Studio** | One picture over another (both can be animated): drag or snap to 9 places, scale, fade, save GIF/WebP/PNG. |
 | **Video to GIF** / **Video to Image** | MP4, MOV, M4V, WebM, MKV (H.264, HEVC, VP8, VP9, AV1): make a GIF/WebP from a clip, or save, copy or open the exact frame. Uses Windows' own video decoders when it can, pure Rust otherwise. |
 | **Background Remover** | AI cut-outs (U²-Net, 3 models), Keep/Erase brushes, edge hardness and shrink; save PNG, open or add as a layer. |
-| **Watermark Remover** | AI finds text watermarks (paint over logos), then Fast fill or Effective (LaMa AI). |
+| **Watermark Remover** | Pictures and short videos (up to 30 s): AI finds text watermarks (paint over logos), then Fast fill or Effective (LaMa AI). Videos are saved as MP4 (H.264) with the original sound copied across; still parts of the shot reuse the fill so it doesn't flicker. |
 | **Web Images** | Opens pages in a real **Microsoft Edge** window (or Chrome), using its own Lumen profile so your logins stay signed in. It collects every image on the page, including lazy-loaded images and full-size wiki files, and gets past bot checks such as Fandom's and Cloudflare's. You can then save the images with smart names ("Loaded 1", "In The End"), add them as layers, or open them. Before installing, Lumen asks permission for it to use the browser. |
 
 How Web Images gets past bot checks:
@@ -108,4 +108,4 @@ Then push the old `Lumen` repo. Each Python Lumen will offer 1.0 as its next upd
 
 ## Stage 2
 
-Stage 2 ports the remaining plugins (Adjustments Pro, Background Remover, Watermark Remover, Web Images Extractor and others). AI features run through Lumen's built-in engine, using an `onnxruntime.dll` that ships inside the installer next to `Lumen.exe`. Only the model files are downloaded, and each one is checked against its SHA-256 before use. Nothing ever has to be installed with `pip`.
+Every plugin from the Python Lumen is now ported. The AI tools download Microsoft's ONNX Runtime and their models the first time they're used; each download is checked against its SHA-256 before use, and nothing ever has to be installed with `pip`.

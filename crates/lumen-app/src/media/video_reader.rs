@@ -119,7 +119,7 @@ impl VideoReader {
     }
 }
 
-fn open(path: &std::path::Path) -> Result<(ExactFrameReader, Info), String> {
+pub fn open(path: &std::path::Path) -> Result<(ExactFrameReader, Info), String> {
     let nice = |e: Error| format!("This video can't be read ({e}).");
     let source = FileSource::open(path).map_err(nice)?;
     let mut head = [0u8; 12];
@@ -181,7 +181,7 @@ fn open(path: &std::path::Path) -> Result<(ExactFrameReader, Info), String> {
     Ok((reader, info))
 }
 
-fn to_rgba(f: &VideoFrame, max_side: u32) -> Result<RgbaImage, String> {
+pub fn to_rgba(f: &VideoFrame, max_side: u32) -> Result<RgbaImage, String> {
     let (w, h) = (f.dimensions.width, f.dimensions.height);
     let p = f.planes.first().ok_or("Empty frame.")?;
     let mut img = RgbaImage::new(w, h);

@@ -2330,7 +2330,7 @@ checksum = "5d15f86d12da44cd8d4ec3c73984537eb7f4cadcb9776a575a0a8a05ca11005c"
 
 [[package]]
 name = "lumen-app"
-version = "1.0.0-beta.7"
+version = "1.0.0-beta.8"
 dependencies = [
  "arboard",
  "base64",
@@ -2363,7 +2363,7 @@ dependencies = [
 
 [[package]]
 name = "lumen-core"
-version = "1.0.0-beta.7"
+version = "1.0.0-beta.8"
 dependencies = [
  "ab_glyph",
  "image",
@@ -2375,7 +2375,7 @@ dependencies = [
 
 [[package]]
 name = "lumen-media"
-version = "1.0.0-beta.7"
+version = "1.0.0-beta.8"
 dependencies = [
  "color_quant",
  "gif 0.13.3",
@@ -2389,18 +2389,18 @@ dependencies = [
 
 [[package]]
 name = "lumen-pixels"
-version = "1.0.0-beta.7"
+version = "1.0.0-beta.8"
 
 [[package]]
 name = "lumen-plugin-sdk"
-version = "1.0.0-beta.7"
+version = "1.0.0-beta.8"
 dependencies = [
  "serde_json",
 ]
 
 [[package]]
 name = "lumen-plugins"
-version = "1.0.0-beta.7"
+version = "1.0.0-beta.8"
 dependencies = [
  "base64",
  "ed25519-dalek",
@@ -2417,7 +2417,7 @@ dependencies = [
 
 [[package]]
 name = "lumen-tools"
-version = "1.0.0-beta.7"
+version = "1.0.0-beta.8"
 dependencies = [
  "ab_glyph",
  "adjustments",
@@ -6099,6 +6099,8 @@ dependencies = [
  "zvidlib-core",
  "zvidlib-flac-syntax",
  "zvidlib-h264-decoder",
+ "zvidlib-h264-encoder",
+ "zvidlib-hardware",
  "zvidlib-hevc-decoder",
  "zvidlib-hevc-encoder",
  "zvidlib-hevc-syntax",
@@ -6208,6 +6210,16 @@ dependencies = [
  "zvidlib-core",
  "zvidlib-h264",
  "zvidlib-hardware",
+]
+
+[[package]]
+name = "zvidlib-h264-encoder"
+version = "0.5.1015"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "f5856eea0acf05b61502bf482c136104197563e8de6fd79719bc61c6b30b6d78"
+dependencies = [
+ "zvidlib-color",
+ "zvidlib-core",
 ]
 
 [[package]]

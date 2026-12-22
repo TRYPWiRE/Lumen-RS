@@ -9,8 +9,12 @@ publish = false
 
 [dependencies]
 lumen-plugins.workspace = true
+lumen-core.workspace = true
 lumen-plugin-sdk.workspace = true
 basic-filters.workspace = true
+creative-filters.workspace = true
+adjustments.workspace = true
+layer-effects.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 ed25519-dalek.workspace = true

@@ -1,0 +1,439 @@
+{
+  "id": "layer-effects",
+  "name": "Layer Effects",
+  "version": "1.0.0",
+  "author": "Lumen",
+  "description": "Photoshop-style layer styles — Drop Shadow, Outer Glow, Inner Shadow, Inner Glow, Stroke, Color Overlay, Gradient Overlay and Bevel & Emboss — each created on its own layer with a live preview (Layer ▸ Layer Style).",
+  "min_app": "1.0.0-beta.7",
+  "abi": 1,
+  "category": "Layers",
+  "commands": [
+    {
+      "id": "drop-shadow",
+      "name": "Drop Shadow…",
+      "menu": "Layer/Layer Style",
+      "description": "A shadow behind the layer, on its own layer.",
+      "params": [
+        {
+          "id": "color",
+          "label": "Color",
+          "kind": "color",
+          "default": "#000000"
+        },
+        {
+          "id": "opacity",
+          "label": "Opacity",
+          "kind": "int",
+          "min": 0,
+          "max": 100,
+          "default": 75,
+          "unit": "%"
+        },
+        {
+          "id": "angle",
+          "label": "Angle",
+          "kind": "int",
+          "min": -180,
+          "max": 180,
+          "default": 120,
+          "unit": "°"
+        },
+        {
+          "id": "distance",
+          "label": "Distance",
+          "kind": "int",
+          "min": 0,
+          "max": 300,
+          "default": 5,
+          "unit": "px"
+        },
+        {
+          "id": "spread",
+          "label": "Spread",
+          "kind": "int",
+          "min": 0,
+          "max": 100,
+          "default": 0,
+          "unit": "%"
+        },
+        {
+          "id": "size",
+          "label": "Size",
+          "kind": "int",
+          "min": 0,
+          "max": 250,
+          "default": 5,
+          "unit": "px"
+        }
+      ],
+      "new_layer": {
+        "name": "{layer}'s Drop Shadow",
+        "above": false,
+        "blend": "Multiply"
+      },
+      "demo": {
+        "distance": 12,
+        "size": 10
+      }
+    },
+    {
+      "id": "outer-glow",
+      "name": "Outer Glow…",
+      "menu": "Layer/Layer Style",
+      "description": "A soft glow around the layer's edges.",
+      "params": [
+        {
+          "id": "color",
+          "label": "Color",
+          "kind": "color",
+          "default": "#ffffbe"
+        },
+        {
+          "id": "opacity",
+          "label": "Opacity",
+          "kind": "int",
+          "min": 0,
+          "max": 100,
+          "default": 75,
+          "unit": "%"
+        },
+        {
+          "id": "spread",
+          "label": "Spread",
+          "kind": "int",
+          "min": 0,
+          "max": 100,
+          "default": 0,
+          "unit": "%"
+        },
+        {
+          "id": "size",
+          "label": "Size",
+          "kind": "int",
+          "min": 0,
+          "max": 250,
+          "default": 10,
+          "unit": "px"
+        }
+      ],
+      "new_layer": {
+        "name": "{layer}'s Outer Glow",
+        "above": false,
+        "blend": "Screen"
+      },
+      "demo": {
+        "size": 18,
+        "color": "#ffcc33"
+      }
+    },
+    {
+      "id": "inner-shadow",
+      "name": "Inner Shadow…",
+      "menu": "Layer/Layer Style",
+      "description": "A shadow just inside the layer's edges.",
+      "params": [
+        {
+          "id": "color",
+          "label": "Color",
+          "kind": "color",
+          "default": "#000000"
+        },
+        {
+          "id": "opacity",
+          "label": "Opacity",
+          "kind": "int",
+          "min": 0,
+          "max": 100,
+          "default": 75,
+          "unit": "%"
+        },
+        {
+          "id": "angle",
+          "label": "Angle",
+          "kind": "int",
+          "min": -180,
+          "max": 180,
+          "default": 120,
+          "unit": "°"
+        },
+        {
+          "id": "distance",
+          "label": "Distance",
+          "kind": "int",
+          "min": 0,
+          "max": 300,
+          "default": 5,
+          "unit": "px"
+        },
+        {
+          "id": "size",
+          "label": "Size",
+          "kind": "int",
+          "min": 0,
+          "max": 250,
+          "default": 5,
+          "unit": "px"
+        }
+      ],
+      "new_layer": {
+        "name": "{layer}'s Inner Shadow",
+        "above": true,
+        "blend": "Multiply"
+      },
+      "demo": {
+        "distance": 8,
+        "size": 10
+      }
+    },
+    {
+      "id": "inner-glow",
+      "name": "Inner Glow…",
+      "menu": "Layer/Layer Style",
+      "description": "A glow just inside the layer's edges.",
+      "params": [
+        {
+          "id": "color",
+          "label": "Color",
+          "kind": "color",
+          "default": "#ffffbe"
+        },
+        {
+          "id": "opacity",
+          "label": "Opacity",
+          "kind": "int",
+          "min": 0,
+          "max": 100,
+          "default": 75,
+          "unit": "%"
+        },
+        {
+          "id": "size",
+          "label": "Size",
+          "kind": "int",
+          "min": 0,
+          "max": 250,
+          "default": 10,
+          "unit": "px"
+        }
+      ],
+      "new_layer": {
+        "name": "{layer}'s Inner Glow",
+        "above": true,
+        "blend": "Screen"
+      },
+      "demo": {
+        "size": 16
+      }
+    },
+    {
+      "id": "stroke",
+      "name": "Stroke…",
+      "menu": "Layer/Layer Style",
+      "description": "An outline around the layer.",
+      "params": [
+        {
+          "id": "color",
+          "label": "Color",
+          "kind": "color",
+          "default": "fg"
+        },
+        {
+          "id": "size",
+          "label": "Size",
+          "kind": "int",
+          "min": 1,
+          "max": 250,
+          "default": 3,
+          "unit": "px"
+        },
+        {
+          "id": "position",
+          "label": "Position",
+          "kind": "choice",
+          "options": [
+            "Outside",
+            "Inside",
+            "Center"
+          ],
+          "default": 0
+        },
+        {
+          "id": "opacity",
+          "label": "Opacity",
+          "kind": "int",
+          "min": 0,
+          "max": 100,
+          "default": 100,
+          "unit": "%"
+        }
+      ],
+      "new_layer": {
+        "name": "{layer}'s Stroke",
+        "above": true,
+        "blend": "Normal"
+      },
+      "demo": {
+        "size": 6,
+        "color": "#ff3366"
+      }
+    },
+    {
+      "id": "color-overlay",
+      "name": "Color Overlay…",
+      "menu": "Layer/Layer Style",
+      "description": "Paints the layer a solid colour.",
+      "params": [
+        {
+          "id": "color",
+          "label": "Color",
+          "kind": "color",
+          "default": "fg"
+        },
+        {
+          "id": "opacity",
+          "label": "Opacity",
+          "kind": "int",
+          "min": 0,
+          "max": 100,
+          "default": 100,
+          "unit": "%"
+        },
+        {
+          "id": "blend",
+          "label": "Blend Mode",
+          "kind": "choice",
+          "options": [
+            "Normal",
+            "Multiply",
+            "Screen",
+            "Overlay",
+            "Color"
+          ],
+          "default": 0
+        }
+      ],
+      "new_layer": {
+        "name": "{layer}'s Color Overlay",
+        "above": true,
+        "blend": "param:blend",
+        "blends": [
+          "Normal",
+          "Multiply",
+          "Screen",
+          "Overlay",
+          "Color"
+        ]
+      },
+      "demo": {
+        "color": "#3388ff",
+        "blend": 4
+      }
+    },
+    {
+      "id": "gradient-overlay",
+      "name": "Gradient Overlay…",
+      "menu": "Layer/Layer Style",
+      "description": "Paints the layer with a gradient.",
+      "params": [
+        {
+          "id": "start",
+          "label": "From",
+          "kind": "color",
+          "default": "fg"
+        },
+        {
+          "id": "end",
+          "label": "To",
+          "kind": "color",
+          "default": "bg"
+        },
+        {
+          "id": "opacity",
+          "label": "Opacity",
+          "kind": "int",
+          "min": 0,
+          "max": 100,
+          "default": 100,
+          "unit": "%"
+        },
+        {
+          "id": "angle",
+          "label": "Angle",
+          "kind": "int",
+          "min": -180,
+          "max": 180,
+          "default": 90,
+          "unit": "°"
+        },
+        {
+          "id": "reverse",
+          "label": "Reverse",
+          "kind": "bool",
+          "default": false
+        }
+      ],
+      "new_layer": {
+        "name": "{layer}'s Gradient Overlay",
+        "above": true,
+        "blend": "Normal"
+      },
+      "demo": {
+        "start": "#ff6a00",
+        "end": "#7b2ff7"
+      }
+    },
+    {
+      "id": "bevel-emboss",
+      "name": "Bevel & Emboss…",
+      "menu": "Layer/Layer Style",
+      "description": "Raised edges with light and shade.",
+      "params": [
+        {
+          "id": "depth",
+          "label": "Depth",
+          "kind": "int",
+          "min": 1,
+          "max": 1000,
+          "default": 100,
+          "unit": "%"
+        },
+        {
+          "id": "size",
+          "label": "Size",
+          "kind": "int",
+          "min": 1,
+          "max": 100,
+          "default": 6,
+          "unit": "px"
+        },
+        {
+          "id": "angle",
+          "label": "Angle",
+          "kind": "int",
+          "min": -180,
+          "max": 180,
+          "default": 120,
+          "unit": "°"
+        },
+        {
+          "id": "altitude",
+          "label": "Altitude",
+          "kind": "int",
+          "min": 0,
+          "max": 90,
+          "default": 30,
+          "unit": "°"
+        }
+      ],
+      "new_layer": {
+        "name": "{layer}'s Bevel & Emboss",
+        "above": true,
+        "blend": "Overlay"
+      },
+      "demo": {
+        "size": 10,
+        "depth": 200
+      }
+    }
+  ]
+}

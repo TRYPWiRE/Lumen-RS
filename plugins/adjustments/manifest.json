@@ -1,0 +1,520 @@
+{
+  "id": "adjustments",
+  "name": "Adjustments Pro",
+  "version": "1.0.0",
+  "author": "Lumen",
+  "description": "Photoshop's core adjustments: Levels, Curves, Exposure, Vibrance, Hue/Saturation, Color Balance, Black & White, Photo Filter, Gradient Map, Shadows/Highlights, Equalize, plus Auto Tone, Auto Contrast and Auto Color.",
+  "min_app": "1.0.0-beta.7",
+  "abi": 1,
+  "category": "Adjustments",
+  "commands": [
+    {
+      "id": "levels",
+      "name": "Levels…",
+      "menu": "Image/Adjustments",
+      "description": "Set the black point, white point and midtones.",
+      "params": [
+        {
+          "id": "channel",
+          "label": "Channel",
+          "kind": "choice",
+          "options": [
+            "RGB",
+            "Red",
+            "Green",
+            "Blue"
+          ],
+          "default": 0
+        },
+        {
+          "id": "in_black",
+          "label": "Input Black",
+          "kind": "int",
+          "min": 0,
+          "max": 253,
+          "default": 0,
+          "unit": ""
+        },
+        {
+          "id": "gamma",
+          "label": "Midtones (gamma)",
+          "kind": "float",
+          "min": 0.1,
+          "max": 9.99,
+          "default": 1.0,
+          "step": 0.01
+        },
+        {
+          "id": "in_white",
+          "label": "Input White",
+          "kind": "int",
+          "min": 2,
+          "max": 255,
+          "default": 255,
+          "unit": ""
+        },
+        {
+          "id": "out_black",
+          "label": "Output Black",
+          "kind": "int",
+          "min": 0,
+          "max": 255,
+          "default": 0,
+          "unit": ""
+        },
+        {
+          "id": "out_white",
+          "label": "Output White",
+          "kind": "int",
+          "min": 0,
+          "max": 255,
+          "default": 255,
+          "unit": ""
+        }
+      ],
+      "shortcut": "Ctrl+L",
+      "demo": {
+        "in_black": 40,
+        "gamma": 1.4,
+        "in_white": 215
+      }
+    },
+    {
+      "id": "curves",
+      "name": "Curves…",
+      "menu": "Image/Adjustments",
+      "description": "Drag the curve up to brighten, down to darken. An S-shape adds contrast.",
+      "params": [
+        {
+          "id": "curves",
+          "label": "Curve",
+          "kind": "curve",
+          "channels": [
+            "RGB",
+            "Red",
+            "Green",
+            "Blue"
+          ]
+        }
+      ],
+      "shortcut": "Ctrl+M",
+      "demo": {
+        "curves": {
+          "0": [
+            [
+              0,
+              0
+            ],
+            [
+              70,
+              40
+            ],
+            [
+              185,
+              220
+            ],
+            [
+              255,
+              255
+            ]
+          ]
+        }
+      }
+    },
+    {
+      "id": "exposure",
+      "name": "Exposure…",
+      "menu": "Image/Adjustments",
+      "description": "Brighten or darken like a camera's exposure.",
+      "params": [
+        {
+          "id": "exposure",
+          "label": "Exposure",
+          "kind": "float",
+          "min": -5,
+          "max": 5,
+          "default": 0,
+          "step": 0.01
+        },
+        {
+          "id": "offset",
+          "label": "Offset",
+          "kind": "float",
+          "min": -0.5,
+          "max": 0.5,
+          "default": 0,
+          "step": 0.001
+        },
+        {
+          "id": "gamma",
+          "label": "Gamma Correction",
+          "kind": "float",
+          "min": 0.01,
+          "max": 9.99,
+          "default": 1.0,
+          "step": 0.01
+        }
+      ],
+      "demo": {
+        "exposure": 1.0
+      }
+    },
+    {
+      "id": "vibrance",
+      "name": "Vibrance…",
+      "menu": "Image/Adjustments",
+      "description": "Boosts muted colours more than vivid ones.",
+      "params": [
+        {
+          "id": "vibrance",
+          "label": "Vibrance",
+          "kind": "int",
+          "min": -100,
+          "max": 100,
+          "default": 0,
+          "unit": ""
+        },
+        {
+          "id": "saturation",
+          "label": "Saturation",
+          "kind": "int",
+          "min": -100,
+          "max": 100,
+          "default": 0,
+          "unit": ""
+        }
+      ],
+      "demo": {
+        "vibrance": 80
+      }
+    },
+    {
+      "id": "hue-saturation",
+      "name": "Hue/Saturation…",
+      "menu": "Image/Adjustments",
+      "description": "Shift colours, make them richer or duller, or colourise.",
+      "params": [
+        {
+          "id": "hue",
+          "label": "Hue",
+          "kind": "int",
+          "min": -180,
+          "max": 180,
+          "default": 0,
+          "unit": "°"
+        },
+        {
+          "id": "saturation",
+          "label": "Saturation",
+          "kind": "int",
+          "min": -100,
+          "max": 100,
+          "default": 0,
+          "unit": ""
+        },
+        {
+          "id": "lightness",
+          "label": "Lightness",
+          "kind": "int",
+          "min": -100,
+          "max": 100,
+          "default": 0,
+          "unit": ""
+        },
+        {
+          "id": "colorize",
+          "label": "Colorize",
+          "kind": "bool",
+          "default": false
+        }
+      ],
+      "shortcut": "Ctrl+U",
+      "demo": {
+        "hue": 120
+      }
+    },
+    {
+      "id": "color-balance",
+      "name": "Color Balance…",
+      "menu": "Image/Adjustments",
+      "description": "Push shadows, midtones or highlights towards a colour.",
+      "params": [
+        {
+          "id": "tone",
+          "label": "Tone",
+          "kind": "choice",
+          "options": [
+            "Shadows",
+            "Midtones",
+            "Highlights"
+          ],
+          "default": 1
+        },
+        {
+          "id": "cyan_red",
+          "label": "Cyan ↔ Red",
+          "kind": "int",
+          "min": -100,
+          "max": 100,
+          "default": 0,
+          "unit": ""
+        },
+        {
+          "id": "magenta_green",
+          "label": "Magenta ↔ Green",
+          "kind": "int",
+          "min": -100,
+          "max": 100,
+          "default": 0,
+          "unit": ""
+        },
+        {
+          "id": "yellow_blue",
+          "label": "Yellow ↔ Blue",
+          "kind": "int",
+          "min": -100,
+          "max": 100,
+          "default": 0,
+          "unit": ""
+        },
+        {
+          "id": "preserve",
+          "label": "Preserve Luminosity",
+          "kind": "bool",
+          "default": true
+        }
+      ],
+      "shortcut": "Ctrl+B",
+      "demo": {
+        "cyan_red": 70,
+        "yellow_blue": -60
+      }
+    },
+    {
+      "id": "black-white",
+      "name": "Black & White…",
+      "menu": "Image/Adjustments",
+      "description": "Black and white with control over how each colour turns grey.",
+      "params": [
+        {
+          "id": "reds",
+          "label": "Reds",
+          "kind": "int",
+          "min": -200,
+          "max": 300,
+          "default": 40,
+          "unit": "%"
+        },
+        {
+          "id": "yellows",
+          "label": "Yellows",
+          "kind": "int",
+          "min": -200,
+          "max": 300,
+          "default": 60,
+          "unit": "%"
+        },
+        {
+          "id": "greens",
+          "label": "Greens",
+          "kind": "int",
+          "min": -200,
+          "max": 300,
+          "default": 40,
+          "unit": "%"
+        },
+        {
+          "id": "cyans",
+          "label": "Cyans",
+          "kind": "int",
+          "min": -200,
+          "max": 300,
+          "default": 60,
+          "unit": "%"
+        },
+        {
+          "id": "blues",
+          "label": "Blues",
+          "kind": "int",
+          "min": -200,
+          "max": 300,
+          "default": 20,
+          "unit": "%"
+        },
+        {
+          "id": "magentas",
+          "label": "Magentas",
+          "kind": "int",
+          "min": -200,
+          "max": 300,
+          "default": 80,
+          "unit": "%"
+        },
+        {
+          "id": "tint",
+          "label": "Tint",
+          "kind": "bool",
+          "default": false
+        },
+        {
+          "id": "tint_color",
+          "label": "Tint Color",
+          "kind": "color",
+          "default": "#e1d3b3"
+        }
+      ],
+      "shortcut": "Alt+Shift+Ctrl+B"
+    },
+    {
+      "id": "photo-filter",
+      "name": "Photo Filter…",
+      "menu": "Image/Adjustments",
+      "description": "Like putting a coloured filter in front of the lens.",
+      "params": [
+        {
+          "id": "filter",
+          "label": "Filter",
+          "kind": "choice",
+          "options": [
+            "Warming Filter (85)",
+            "Warming Filter (LBA)",
+            "Warming Filter (81)",
+            "Cooling Filter (80)",
+            "Cooling Filter (LBB)",
+            "Cooling Filter (82)",
+            "Red",
+            "Orange",
+            "Yellow",
+            "Green",
+            "Cyan",
+            "Blue",
+            "Violet",
+            "Magenta",
+            "Sepia",
+            "Deep Red",
+            "Deep Blue",
+            "Underwater"
+          ],
+          "default": 0
+        },
+        {
+          "id": "density",
+          "label": "Density",
+          "kind": "int",
+          "min": 1,
+          "max": 100,
+          "default": 25,
+          "unit": "%"
+        },
+        {
+          "id": "preserve",
+          "label": "Preserve Luminosity",
+          "kind": "bool",
+          "default": true
+        }
+      ],
+      "demo": {
+        "density": 70
+      }
+    },
+    {
+      "id": "gradient-map",
+      "name": "Gradient Map…",
+      "menu": "Image/Adjustments",
+      "description": "Maps the picture's tones onto a gradient.",
+      "params": [
+        {
+          "id": "start",
+          "label": "Shadows",
+          "kind": "color",
+          "default": "fg"
+        },
+        {
+          "id": "end",
+          "label": "Highlights",
+          "kind": "color",
+          "default": "bg"
+        },
+        {
+          "id": "reverse",
+          "label": "Reverse",
+          "kind": "bool",
+          "default": false
+        }
+      ],
+      "demo": {
+        "start": "#1b1464",
+        "end": "#ffd23f"
+      }
+    },
+    {
+      "id": "shadows-highlights",
+      "name": "Shadows/Highlights…",
+      "menu": "Image/Adjustments",
+      "description": "Brings out detail in dark and bright areas.",
+      "params": [
+        {
+          "id": "shadows",
+          "label": "Shadows Amount",
+          "kind": "int",
+          "min": 0,
+          "max": 100,
+          "default": 35,
+          "unit": "%"
+        },
+        {
+          "id": "highlights",
+          "label": "Highlights Amount",
+          "kind": "int",
+          "min": 0,
+          "max": 100,
+          "default": 0,
+          "unit": "%"
+        },
+        {
+          "id": "radius",
+          "label": "Radius",
+          "kind": "int",
+          "min": 1,
+          "max": 300,
+          "default": 30,
+          "unit": "px"
+        }
+      ],
+      "demo": {
+        "shadows": 80
+      }
+    },
+    {
+      "id": "equalize",
+      "name": "Equalize",
+      "menu": "Image/Adjustments",
+      "description": "Spreads the brightness evenly from black to white.",
+      "params": []
+    },
+    {
+      "id": "auto-tone",
+      "name": "Auto Tone",
+      "menu": "Image",
+      "description": "Stretches each colour channel to the full range.",
+      "params": [],
+      "shortcut": "Shift+Ctrl+L"
+    },
+    {
+      "id": "auto-contrast",
+      "name": "Auto Contrast",
+      "menu": "Image",
+      "description": "Stretches the contrast without shifting colours.",
+      "params": [],
+      "shortcut": "Alt+Shift+Ctrl+L"
+    },
+    {
+      "id": "auto-color",
+      "name": "Auto Color",
+      "menu": "Image",
+      "description": "Removes a colour cast, then stretches the channels.",
+      "params": [],
+      "shortcut": "Shift+Ctrl+B"
+    }
+  ]
+}

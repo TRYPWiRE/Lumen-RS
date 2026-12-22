@@ -56,6 +56,10 @@ impl Params {
     pub fn bool(&self, key: &str, default: bool) -> bool {
         self.0.get(key).and_then(|v| v.as_bool()).unwrap_or(default)
     }
+    /// The raw JSON value of a parameter (for structured values such as curves).
+    pub fn raw(&self, key: &str) -> Option<&serde_json::Value> {
+        self.0.get(key)
+    }
     /// Index of the chosen option of a "choice" parameter.
     pub fn choice(&self, key: &str, default: usize) -> usize {
         self.0.get(key).and_then(|v| v.as_u64()).map(|v| v as usize).unwrap_or(default)
@@ -181,11 +185,13 @@ macro_rules! export_plugin {
 #[macro_export]
 macro_rules! __lumen_common {
     () => {
+        #[cfg(target_arch = "wasm32")]
         #[no_mangle]
         pub extern "C" fn lumen_abi_version() -> i32 {
             $crate::ABI_VERSION
         }
 
+        #[cfg(target_arch = "wasm32")]
         #[no_mangle]
         pub extern "C" fn lumen_alloc(len: usize) -> *mut u8 {
             let mut v: ::std::vec::Vec<u8> = ::std::vec::Vec::with_capacity(len.max(1));
@@ -194,6 +200,7 @@ macro_rules! __lumen_common {
             p
         }
 
+        #[cfg(target_arch = "wasm32")]
         #[no_mangle]
         pub unsafe extern "C" fn lumen_free(ptr: *mut u8, len: usize) {
             if !ptr.is_null() {
@@ -207,6 +214,7 @@ macro_rules! __lumen_common {
 #[macro_export]
 macro_rules! __lumen_run {
     ($run:path) => {
+        #[cfg(target_arch = "wasm32")]
         #[no_mangle]
         pub unsafe extern "C" fn lumen_run(cmd: *const u8, cmd_len: usize, params: *const u8, params_len: usize,
                                            img: *mut u8, width: u32, height: u32) -> i32 {
@@ -230,6 +238,7 @@ macro_rules! __lumen_run {
 #[macro_export]
 macro_rules! __lumen_call {
     ($call:path) => {
+        #[cfg(target_arch = "wasm32")]
         #[no_mangle]
         pub unsafe extern "C" fn lumen_call(cmd: *const u8, cmd_len: usize, input: *const u8, input_len: usize) -> i32 {
             let cmd = ::std::str::from_utf8(::std::slice::from_raw_parts(cmd, cmd_len)).unwrap_or("");
@@ -263,5 +272,62 @@ mod tests {
         assert_eq!(p.choice("k", 0), 2);
         assert_eq!(p.f32("missing", 7.0), 7.0);
         assert_eq!(Params::parse(b"garbage").f32("r", 1.0), 1.0);
+    }
+}
+
+/// Settings plus files in one message (for plugins that work on files rather than the open picture):
+/// "LMB1", the JSON's length and the JSON, the number of files, then each file's length and bytes.
+pub mod envelope {
+    const MAGIC: &[u8; 4] = b"LMB1";
+
+    pub fn pack(json: &serde_json::Value, blobs: &[&[u8]]) -> Vec<u8> {
+        let j = serde_json::to_vec(json).unwrap_or_else(|_| b"{}".to_vec());
+        let mut out = Vec::with_capacity(12 + j.len() + blobs.iter().map(|b| b.len() + 4).sum::<usize>());
+        out.extend_from_slice(MAGIC);
+        out.extend_from_slice(&(j.len() as u32).to_le_bytes());
+        out.extend_from_slice(&j);
+        out.extend_from_slice(&(blobs.len() as u32).to_le_bytes());
+        for b in blobs {
+            out.extend_from_slice(&(b.len() as u32).to_le_bytes());
+            out.extend_from_slice(b);
+        }
+        out
+    }
+
+    pub fn unpack(data: &[u8]) -> Result<(serde_json::Value, Vec<&[u8]>), String> {
+        let bad = || "The message was damaged.".to_string();
+        let mut i = 0usize;
+        let mut take = |n: usize| -> Result<&[u8], String> {
+            let s = data.get(i..i.checked_add(n).ok_or_else(bad)?).ok_or_else(bad)?;
+            i += n;
+            Ok(s)
+        };
+        if take(4)? != MAGIC {
+            return Err(bad());
+        }
+        let u = |b: &[u8]| u32::from_le_bytes([b[0], b[1], b[2], b[3]]) as usize;
+        let jl = u(take(4)?);
+        let json = serde_json::from_slice(take(jl)?).map_err(|_| bad())?;
+        let n = u(take(4)?);
+        if n > 100_000 {
+            return Err(bad());
+        }
+        let mut blobs = Vec::with_capacity(n);
+        for _ in 0..n {
+            let l = u(take(4)?);
+            blobs.push(take(l)?);
+        }
+        Ok((json, blobs))
+    }
+
+    #[cfg(test)]
+    #[test]
+    fn round_trip() {
+        let v = serde_json::json!({"a": 1});
+        let p = pack(&v, &[b"xy", b""]);
+        let (j, b) = unpack(&p).unwrap();
+        assert_eq!(j, v);
+        assert_eq!(b, vec![&b"xy"[..], &b""[..]]);
+        assert!(unpack(&p[..p.len() - 1]).is_err());
     }
 }

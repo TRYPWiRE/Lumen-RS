@@ -61,18 +61,38 @@ pub fn native_runner(run: NativeFn) -> impl Fn(&str, &serde_json::Map<String, se
 fn native(id: &str) -> Option<NativeFn> {
     match id {
         "basic-filters" => Some(basic_filters::run),
+        "creative-filters" => Some(creative_filters::run),
+        "adjustments" => Some(adjustments::run),
+        "layer-effects" => Some(layer_effects::run),
         _ => None,
     }
 }
 
-fn demo_list(m: &Manifest) -> Vec<(String, String, serde_json::Map<String, serde_json::Value>)> {
+fn demo_list(m: &Manifest) -> Vec<preview::Demo> {
     m.commands.iter().map(|c| {
         // defaults, overridden by the command's "demo" settings
         let mut p: serde_json::Map<_, _> = c.params.iter().map(|x| (x.id.clone(), x.default_value())).collect();
         if let Some(d) = &c.demo {
             p.extend(d.clone());
         }
-        (c.id.clone(), c.name.clone(), p)
+        // Lumen's default colours stand in for the foreground / background
+        for v in p.values_mut() {
+            match v.as_str() {
+                Some("fg") => *v = "#000000".into(),
+                Some("bg") => *v = "#ffffff".into(),
+                _ => {}
+            }
+        }
+        p.insert("_fg".into(), "#000000".into());
+        p.insert("_bg".into(), "#ffffff".into());
+        let layer = c.new_layer.as_ref().map(|n| {
+            let blend = match n.blend.strip_prefix("param:") {
+                Some(pid) => n.blends.get(p.get(pid).and_then(|v| v.as_u64()).unwrap_or(0) as usize).cloned().unwrap_or_default(),
+                None => n.blend.clone(),
+            };
+            (n.above, blend)
+        });
+        preview::Demo { id: c.id.clone(), name: c.name.clone(), params: p, layer }
     }).collect()
 }
 

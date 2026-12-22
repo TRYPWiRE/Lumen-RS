@@ -1,0 +1,24 @@
+{
+  "id": "batch-converter",
+  "name": "Batch Converter",
+  "version": "1.0.0",
+  "author": "Lumen",
+  "description": "Convert and resize up to 50 pictures at once: PNG, JPEG, WebP, GIF, BMP, TIFF and ICO from PNG, JPEG, GIF, WebP, BMP, TIFF, ICO and PSD. Animations stay animated as GIF or WebP. Never overwrites a file.",
+  "min_app": "1.0.0-beta.7",
+  "abi": 1,
+  "category": "Tools",
+  "extra_memory_mb": 1536,
+  "permissions": [
+    "files"
+  ],
+  "panel": "converter",
+  "commands": [
+    {
+      "id": "open",
+      "name": "Batch Converter…",
+      "menu": "Plugins",
+      "description": "Convert and resize up to 50 pictures at once.",
+      "params": []
+    }
+  ]
+}

@@ -1,0 +1,580 @@
+{
+  "id": "creative-filters",
+  "name": "Creative Filters",
+  "version": "1.0.0",
+  "author": "Lumen",
+  "description": "Photoshop's creative filter menu: Motion & Radial Blur, Twirl, Pinch, Spherize, Ripple, Wave, Polar Coordinates, Median, Dust & Scratches, Color Halftone, Crystallize, Clouds, Vignette, Emboss, Find Edges, Oil Paint, Solarize, Diffuse, High Pass, Minimum/Maximum and Offset.",
+  "min_app": "1.0.0-beta.7",
+  "abi": 1,
+  "category": "Filters",
+  "commands": [
+    {
+      "id": "motion-blur",
+      "name": "Motion Blur…",
+      "menu": "Filter/Blur",
+      "description": "Blur in one direction, like a fast-moving camera.",
+      "params": [
+        {
+          "id": "angle",
+          "label": "Angle",
+          "kind": "int",
+          "min": -90,
+          "max": 90,
+          "default": 0,
+          "unit": "°"
+        },
+        {
+          "id": "distance",
+          "label": "Distance",
+          "kind": "int",
+          "min": 1,
+          "max": 500,
+          "default": 10,
+          "unit": "px"
+        }
+      ],
+      "demo": {
+        "distance": 18
+      }
+    },
+    {
+      "id": "radial-blur",
+      "name": "Radial Blur…",
+      "menu": "Filter/Blur",
+      "description": "Spin or zoom blur from the centre.",
+      "params": [
+        {
+          "id": "amount",
+          "label": "Amount",
+          "kind": "int",
+          "min": 1,
+          "max": 100,
+          "default": 10,
+          "unit": ""
+        },
+        {
+          "id": "method",
+          "label": "Blur Method",
+          "kind": "choice",
+          "options": [
+            "Spin",
+            "Zoom"
+          ],
+          "default": 0
+        }
+      ],
+      "demo": {
+        "amount": 25
+      }
+    },
+    {
+      "id": "pinch",
+      "name": "Pinch…",
+      "menu": "Filter/Distort",
+      "description": "Squeeze the middle in (or bulge it out).",
+      "params": [
+        {
+          "id": "amount",
+          "label": "Amount",
+          "kind": "int",
+          "min": -100,
+          "max": 100,
+          "default": 50,
+          "unit": "%"
+        }
+      ],
+      "demo": {
+        "amount": 80
+      }
+    },
+    {
+      "id": "polar-coordinates",
+      "name": "Polar Coordinates…",
+      "menu": "Filter/Distort",
+      "description": "Wrap the picture into a circle, or unwrap it.",
+      "params": [
+        {
+          "id": "mode",
+          "label": "Mode",
+          "kind": "choice",
+          "options": [
+            "Rectangular to Polar",
+            "Polar to Rectangular"
+          ],
+          "default": 0
+        }
+      ]
+    },
+    {
+      "id": "ripple",
+      "name": "Ripple…",
+      "menu": "Filter/Distort",
+      "description": "Rippled-water distortion.",
+      "params": [
+        {
+          "id": "amount",
+          "label": "Amount",
+          "kind": "int",
+          "min": -999,
+          "max": 999,
+          "default": 100,
+          "unit": "%"
+        },
+        {
+          "id": "size",
+          "label": "Size",
+          "kind": "choice",
+          "options": [
+            "Small",
+            "Medium",
+            "Large"
+          ],
+          "default": 1
+        }
+      ],
+      "demo": {
+        "amount": 400,
+        "size": 2
+      }
+    },
+    {
+      "id": "spherize",
+      "name": "Spherize…",
+      "menu": "Filter/Distort",
+      "description": "Wrap the picture around a ball.",
+      "params": [
+        {
+          "id": "amount",
+          "label": "Amount",
+          "kind": "int",
+          "min": -100,
+          "max": 100,
+          "default": 100,
+          "unit": "%"
+        },
+        {
+          "id": "mode",
+          "label": "Mode",
+          "kind": "choice",
+          "options": [
+            "Normal",
+            "Horizontal only",
+            "Vertical only"
+          ],
+          "default": 0
+        }
+      ]
+    },
+    {
+      "id": "twirl",
+      "name": "Twirl…",
+      "menu": "Filter/Distort",
+      "description": "Swirl the middle round.",
+      "params": [
+        {
+          "id": "angle",
+          "label": "Angle",
+          "kind": "int",
+          "min": -999,
+          "max": 999,
+          "default": 50,
+          "unit": "°"
+        }
+      ],
+      "demo": {
+        "angle": 220
+      }
+    },
+    {
+      "id": "wave",
+      "name": "Wave…",
+      "menu": "Filter/Distort",
+      "description": "Wavy distortion.",
+      "params": [
+        {
+          "id": "wavelength",
+          "label": "Wavelength",
+          "kind": "int",
+          "min": 2,
+          "max": 999,
+          "default": 120,
+          "unit": "px"
+        },
+        {
+          "id": "amplitude",
+          "label": "Amplitude",
+          "kind": "int",
+          "min": 1,
+          "max": 999,
+          "default": 12,
+          "unit": "px"
+        },
+        {
+          "id": "kind",
+          "label": "Type",
+          "kind": "choice",
+          "options": [
+            "Sine",
+            "Triangle",
+            "Square"
+          ],
+          "default": 0
+        },
+        {
+          "id": "horizontal",
+          "label": "Horizontal Scale",
+          "kind": "int",
+          "min": 0,
+          "max": 100,
+          "default": 100,
+          "unit": "%"
+        },
+        {
+          "id": "vertical",
+          "label": "Vertical Scale",
+          "kind": "int",
+          "min": 0,
+          "max": 100,
+          "default": 100,
+          "unit": "%"
+        }
+      ],
+      "demo": {
+        "wavelength": 60,
+        "amplitude": 10
+      }
+    },
+    {
+      "id": "dust-scratches",
+      "name": "Dust & Scratches…",
+      "menu": "Filter/Noise",
+      "description": "Removes specks that differ from their surroundings.",
+      "params": [
+        {
+          "id": "radius",
+          "label": "Radius",
+          "kind": "int",
+          "min": 1,
+          "max": 10,
+          "default": 2,
+          "unit": "px"
+        },
+        {
+          "id": "threshold",
+          "label": "Threshold",
+          "kind": "int",
+          "min": 0,
+          "max": 255,
+          "default": 10,
+          "unit": "levels"
+        }
+      ]
+    },
+    {
+      "id": "median",
+      "name": "Median…",
+      "menu": "Filter/Noise",
+      "description": "Removes noise while keeping edges.",
+      "params": [
+        {
+          "id": "radius",
+          "label": "Radius",
+          "kind": "int",
+          "min": 1,
+          "max": 10,
+          "default": 2,
+          "unit": "px"
+        }
+      ],
+      "demo": {
+        "radius": 4
+      }
+    },
+    {
+      "id": "color-halftone",
+      "name": "Color Halftone…",
+      "menu": "Filter/Pixelate",
+      "description": "Printed-comic dots.",
+      "params": [
+        {
+          "id": "radius",
+          "label": "Max. Radius",
+          "kind": "int",
+          "min": 4,
+          "max": 127,
+          "default": 8,
+          "unit": "px"
+        },
+        {
+          "id": "c_angle",
+          "label": "Cyan angle",
+          "kind": "int",
+          "min": 0,
+          "max": 360,
+          "default": 108,
+          "unit": "°"
+        },
+        {
+          "id": "m_angle",
+          "label": "Magenta angle",
+          "kind": "int",
+          "min": 0,
+          "max": 360,
+          "default": 162,
+          "unit": "°"
+        },
+        {
+          "id": "y_angle",
+          "label": "Yellow angle",
+          "kind": "int",
+          "min": 0,
+          "max": 360,
+          "default": 90,
+          "unit": "°"
+        }
+      ]
+    },
+    {
+      "id": "crystallize",
+      "name": "Crystallize…",
+      "menu": "Filter/Pixelate",
+      "description": "Breaks the picture into crystal shapes.",
+      "params": [
+        {
+          "id": "cell",
+          "label": "Cell Size",
+          "kind": "int",
+          "min": 3,
+          "max": 300,
+          "default": 10,
+          "unit": ""
+        }
+      ],
+      "demo": {
+        "cell": 14
+      }
+    },
+    {
+      "id": "clouds",
+      "name": "Clouds",
+      "menu": "Filter/Render",
+      "description": "Soft clouds in the foreground and background colours.",
+      "params": []
+    },
+    {
+      "id": "difference-clouds",
+      "name": "Difference Clouds",
+      "menu": "Filter/Render",
+      "description": "Clouds blended with the picture by Difference.",
+      "params": []
+    },
+    {
+      "id": "vignette",
+      "name": "Vignette…",
+      "menu": "Filter/Render",
+      "description": "Darken (or lighten) the corners.",
+      "params": [
+        {
+          "id": "amount",
+          "label": "Amount",
+          "kind": "int",
+          "min": -100,
+          "max": 100,
+          "default": -50,
+          "unit": ""
+        },
+        {
+          "id": "midpoint",
+          "label": "Midpoint",
+          "kind": "int",
+          "min": 0,
+          "max": 100,
+          "default": 50,
+          "unit": ""
+        }
+      ],
+      "demo": {
+        "amount": -90,
+        "midpoint": 30
+      }
+    },
+    {
+      "id": "diffuse",
+      "name": "Diffuse…",
+      "menu": "Filter/Stylize",
+      "description": "Scatters pixels for a grainy, frosted look.",
+      "params": [
+        {
+          "id": "amount",
+          "label": "Amount",
+          "kind": "int",
+          "min": 1,
+          "max": 20,
+          "default": 2,
+          "unit": "px"
+        }
+      ],
+      "demo": {
+        "amount": 4
+      }
+    },
+    {
+      "id": "emboss",
+      "name": "Emboss…",
+      "menu": "Filter/Stylize",
+      "description": "Raised, stamped-metal look.",
+      "params": [
+        {
+          "id": "angle",
+          "label": "Angle",
+          "kind": "int",
+          "min": -180,
+          "max": 180,
+          "default": 135,
+          "unit": "°"
+        },
+        {
+          "id": "height",
+          "label": "Height",
+          "kind": "int",
+          "min": 1,
+          "max": 10,
+          "default": 3,
+          "unit": "px"
+        },
+        {
+          "id": "amount",
+          "label": "Amount",
+          "kind": "int",
+          "min": 1,
+          "max": 500,
+          "default": 100,
+          "unit": "%"
+        }
+      ]
+    },
+    {
+      "id": "find-edges",
+      "name": "Find Edges",
+      "menu": "Filter/Stylize",
+      "description": "Outlines the edges in the picture.",
+      "params": []
+    },
+    {
+      "id": "oil-paint",
+      "name": "Oil Paint…",
+      "menu": "Filter/Stylize",
+      "description": "Smooth brush-stroke painting effect.",
+      "params": [
+        {
+          "id": "radius",
+          "label": "Stylization",
+          "kind": "int",
+          "min": 1,
+          "max": 10,
+          "default": 4,
+          "unit": ""
+        }
+      ],
+      "demo": {
+        "radius": 7
+      }
+    },
+    {
+      "id": "solarize",
+      "name": "Solarize",
+      "menu": "Filter/Stylize",
+      "description": "Blends the picture with its negative.",
+      "params": []
+    },
+    {
+      "id": "high-pass",
+      "name": "High Pass…",
+      "menu": "Filter/Other",
+      "description": "Keeps the detail, greys out the rest (great for sharpening).",
+      "params": [
+        {
+          "id": "radius",
+          "label": "Radius",
+          "kind": "int",
+          "min": 1,
+          "max": 250,
+          "default": 10,
+          "unit": "px"
+        }
+      ]
+    },
+    {
+      "id": "maximum",
+      "name": "Maximum…",
+      "menu": "Filter/Other",
+      "description": "Spreads the light areas.",
+      "params": [
+        {
+          "id": "radius",
+          "label": "Radius",
+          "kind": "int",
+          "min": 1,
+          "max": 20,
+          "default": 1,
+          "unit": "px"
+        }
+      ],
+      "demo": {
+        "radius": 3
+      }
+    },
+    {
+      "id": "minimum",
+      "name": "Minimum…",
+      "menu": "Filter/Other",
+      "description": "Spreads the dark areas.",
+      "params": [
+        {
+          "id": "radius",
+          "label": "Radius",
+          "kind": "int",
+          "min": 1,
+          "max": 20,
+          "default": 1,
+          "unit": "px"
+        }
+      ],
+      "demo": {
+        "radius": 3
+      }
+    },
+    {
+      "id": "offset",
+      "name": "Offset…",
+      "menu": "Filter/Other",
+      "description": "Slides the picture, wrapping it round the edges.",
+      "params": [
+        {
+          "id": "horizontal",
+          "label": "Horizontal",
+          "kind": "int",
+          "min": -2000,
+          "max": 2000,
+          "default": 50,
+          "unit": "px right"
+        },
+        {
+          "id": "vertical",
+          "label": "Vertical",
+          "kind": "int",
+          "min": -2000,
+          "max": 2000,
+          "default": 50,
+          "unit": "px down"
+        },
+        {
+          "id": "wrap",
+          "label": "Wrap Around",
+          "kind": "bool",
+          "default": true
+        }
+      ]
+    }
+  ]
+}

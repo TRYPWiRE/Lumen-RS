@@ -479,6 +479,29 @@ impl Document {
         Ok(())
     }
 
+    /// Put `px` (straight RGBA covering the whole canvas) on a new layer just above or below the active layer,
+    /// keeping the active layer selected. Not recorded as a step: `commit` it, or `revert` to throw it away.
+    pub fn add_effect_layer(&mut self, name: &str, blend: BlendMode, above: bool, px: &[u8]) -> Result<(), EditError> {
+        let s = &mut self.state;
+        let canvas = s.rect();
+        if px.len() != (canvas.w * canvas.h * 4) as usize {
+            return Err(EditError::Nothing("The effect returned the wrong size."));
+        }
+        if s.layers.is_empty() {
+            return Err(EditError::Nothing("No layer."));
+        }
+        let mut l = Layer::new(s.unique_name(name));
+        l.blend = blend;
+        l.write_doc(canvas, px);
+        l.raster.prune();
+        let at = if above { s.active + 1 } else { s.active };
+        s.layers.insert(at.min(s.layers.len()), l);
+        if !above {
+            s.active += 1;
+        }
+        Ok(())
+    }
+
     /// Like `apply_filter` but without recording a step (for live previews; `revert` throws it away).
     pub fn apply_filter_preview(&mut self, f: impl FnOnce(&mut Vec<u8>, i32, i32)) -> Result<(), EditError> {
         let s = &mut self.state;

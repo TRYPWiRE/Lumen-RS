@@ -581,7 +581,7 @@ pub fn builtin(id: &str) -> Option<Action> {
     };
     let runner: Runner = Arc::new(move |_, params, px, _, _, _| { f(params, px); Ok(()) });
     Some(Action {
-        command: Command { id: id.into(), name: name.into(), menu: "Image/Adjustments".into(), description: String::new(), params, preview: true, demo: None },
+        command: Command { id: id.into(), name: name.into(), menu: "Image/Adjustments".into(), description: String::new(), params, preview: true, demo: None, shortcut: String::new(), new_layer: None },
         runner,
     })
 }
@@ -704,8 +704,18 @@ impl FilterSession {
                 ui.label(RichText::new(&self.action.command.description).color(theme.c("text_dim")));
             }
             ui.add_space(6.0);
+            for p in self.action.command.params.clone() {
+                if let ParamKind::Curve { channels } = &p.kind {
+                    let v = self.params.entry(p.id.clone()).or_insert_with(|| p.default_value());
+                    changed |= curve_widget(ui, &p.id, channels, v, theme);
+                    ui.add_space(4.0);
+                }
+            }
             egui::Grid::new("params").num_columns(2).spacing([12.0, 8.0]).show(ui, |ui| {
                 for p in self.action.command.params.clone() {
+                    if matches!(p.kind, ParamKind::Curve { .. }) {
+                        continue;
+                    }
                     ui.label(&p.label);
                     let v = self.params.entry(p.id.clone()).or_insert_with(|| p.default_value());
                     changed |= param_widget(ui, &p, v);
@@ -822,6 +832,7 @@ fn param_widget(ui: &mut egui::Ui, p: &Param, v: &mut Value) -> bool {
             *v = i.into();
             changed
         }
+        ParamKind::Curve { .. } => false,
         ParamKind::Color { default } => {
             let hex = v.as_str().unwrap_or(default).to_string();
             let c = lumen_core::color::parse_hex(&hex).unwrap_or([0, 0, 0, 255]);
@@ -831,4 +842,101 @@ fn param_widget(ui: &mut egui::Ui, p: &Param, v: &mut Value) -> bool {
             r
         }
     }
+}
+
+/// A Photoshop-style curves editor: click to add a point, drag to move it, drag it off the graph to remove it.
+fn curve_widget(ui: &mut egui::Ui, id: &str, channels: &[String], v: &mut Value, theme: &Theme) -> bool {
+    let ch_id = egui::Id::new(("curve-channel", id));
+    let drag_id = egui::Id::new(("curve-drag", id));
+    let mut ch: usize = ui.data(|d| d.get_temp(ch_id)).unwrap_or(0);
+    let mut changed = false;
+    if !v.is_object() {
+        *v = Value::Object(Map::new());
+    }
+    let read = |v: &Value, ch: usize| -> Vec<(f64, f64)> {
+        let pts: Vec<(f64, f64)> = v.get(ch.to_string()).and_then(|a| a.as_array())
+            .map(|a| a.iter().filter_map(|q| Some((q.get(0)?.as_f64()?, q.get(1)?.as_f64()?))).collect()).unwrap_or_default();
+        if pts.len() < 2 { vec![(0.0, 0.0), (255.0, 255.0)] } else { pts }
+    };
+    let mut pts = read(v, ch);
+    ui.horizontal(|ui| {
+        ui.label("Channel");
+        egui::ComboBox::from_id_salt(ch_id).selected_text(channels.get(ch).cloned().unwrap_or_default()).show_ui(ui, |ui| {
+            for (k, name) in channels.iter().enumerate() {
+                if ui.selectable_value(&mut ch, k, name).changed() {
+                    ui.data_mut(|d| d.insert_temp(ch_id, ch));
+                }
+            }
+        });
+        if ui.button("Reset").clicked() {
+            pts = vec![(0.0, 0.0), (255.0, 255.0)];
+            changed = true;
+        }
+    });
+    pts = if changed { pts } else { read(v, ch) };
+    let size = 256.0;
+    let (rect, resp) = ui.allocate_exact_size(Vec2::splat(size + 2.0), egui::Sense::click_and_drag());
+    let to_px = |x: f64, y: f64| egui::pos2(rect.left() + 1.0 + x as f32, rect.top() + 1.0 + (255.0 - y) as f32);
+    let from_px = |p: egui::Pos2| (((p.x - rect.left() - 1.0) as f64).clamp(0.0, 255.0).round(), ((255.0 - (p.y - rect.top() - 1.0)) as f64).clamp(0.0, 255.0).round());
+    let mut drag: Option<usize> = ui.data(|d| d.get_temp(drag_id)).flatten();
+    if resp.drag_started() || resp.clicked() {
+        if let Some(pos) = resp.interact_pointer_pos() {
+            let (x, y) = from_px(pos);
+            match pts.iter().position(|(px, py)| (px - x).abs() < 8.0 && (py - y).abs() < 8.0) {
+                Some(i) => drag = Some(i),
+                None => {
+                    pts.push((x, y));
+                    pts.sort_by(|a, b| a.0.total_cmp(&b.0));
+                    drag = pts.iter().position(|p| *p == (x, y));
+                    changed = true;
+                }
+            }
+        }
+    }
+    if resp.dragged() {
+        if let (Some(i), Some(pos)) = (drag, resp.interact_pointer_pos()) {
+            if i < pts.len() {
+                let outside = !rect.expand(20.0).contains(pos);
+                if outside && pts.len() > 2 && i > 0 && i < pts.len() - 1 {
+                    pts.remove(i);
+                    drag = None;
+                } else {
+                    let (x, y) = from_px(pos);
+                    let lo = if i > 0 { pts[i - 1].0 + 1.0 } else { 0.0 };
+                    let hi = if i + 1 < pts.len() { pts[i + 1].0 - 1.0 } else { 255.0 };
+                    pts[i] = (x.clamp(lo, hi.max(lo)), y);
+                }
+                changed = true;
+            }
+        }
+    }
+    if resp.drag_stopped() || resp.clicked() {
+        drag = None;
+    }
+    ui.data_mut(|d| d.insert_temp(drag_id, drag));
+    let p = ui.painter_at(rect);
+    p.rect_filled(rect, 2.0, Color32::from_gray(28));
+    let grid = egui::Stroke::new(1.0_f32, Color32::from_gray(70));
+    for i in 1..4 {
+        let t = i as f32 * 64.0;
+        p.line_segment([egui::pos2(rect.left() + 1.0 + t, rect.top()), egui::pos2(rect.left() + 1.0 + t, rect.bottom())], grid);
+        p.line_segment([egui::pos2(rect.left(), rect.top() + 1.0 + t), egui::pos2(rect.right(), rect.top() + 1.0 + t)], grid);
+    }
+    p.line_segment([to_px(0.0, 0.0), to_px(255.0, 255.0)], grid);
+    let col = [theme.c("text"), Color32::from_rgb(255, 85, 85), Color32::from_rgb(85, 221, 85), Color32::from_rgb(85, 153, 255)]
+        .get(ch).copied().unwrap_or(theme.c("text"));
+    let lut = lumen_pixels::monotone_curve(&pts);
+    let line: Vec<egui::Pos2> = (0..256).map(|x| to_px(x as f64, lut[x] as f64)).collect();
+    p.add(egui::Shape::line(line, egui::Stroke::new(2.0_f32, col)));
+    for (x, y) in &pts {
+        let c = to_px(*x, *y);
+        p.rect(egui::Rect::from_center_size(c, Vec2::splat(7.0)), 0.0, col, egui::Stroke::new(1.0_f32, Color32::from_gray(17)), egui::StrokeKind::Middle);
+    }
+    resp.on_hover_text("Click to add a point · drag to move · drag a point off the graph to remove it");
+    if changed {
+        if let Value::Object(m) = v {
+            m.insert(ch.to_string(), Value::Array(pts.iter().map(|(x, y)| serde_json::json!([x, y])).collect()));
+        }
+    }
+    changed
 }

@@ -13,6 +13,9 @@ path = "src/main.rs"
 [dependencies]
 lumen-core.workspace = true
 lumen-plugins.workspace = true
+lumen-pixels.workspace = true
+lumen-media.workspace = true
+lumen-plugin-sdk.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 image.workspace = true
@@ -28,11 +31,19 @@ tungstenite = { version = "0.30", default-features = false, features = ["handsha
 base64.workspace = true
 ureq.workspace = true
 web-images = { workspace = true, optional = true }
+# video: MP4/MOV/WebM/MKV with H.264, HEVC, VP8, VP9 and AV1 - Windows Media Foundation where it can, pure Rust otherwise
+zvidlib = { version = "0.5", default-features = false, features = ["h264-decoder", "hevc-decoder", "vp8-decoder", "vp9-decoder", "av1-decoder", "hardware"] }
+pollster = "0.4"
+# AI tools: ONNX Runtime, loaded at run time (downloaded once, fingerprint-checked) - nothing extra to install
+ort = { version = "=2.0.0-rc.15", default-features = false, features = ["std", "load-dynamic", "api-24"] }
+zip.workspace = true
 arboard = { version = "3", default-features = false, features = ["image-data"] }
 
 [features]
 # For testing only: run the Web Images plugin's code directly instead of its signed WebAssembly package.
 native-web-images = ["dep:web-images"]
+# For testing only: run the media plugins' code directly (LUMEN_NATIVE_PLUGINS) instead of their WebAssembly.
+native-plugins = []
 
 [target.'cfg(windows)'.dependencies]
 windows-sys = { version = "0.59", features = ["Win32_Foundation", "Win32_System_Threading", "Win32_Security"] }

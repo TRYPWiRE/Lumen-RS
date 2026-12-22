@@ -1,0 +1,24 @@
+{
+  "id": "overlay-studio",
+  "name": "Overlay Studio",
+  "version": "1.0.0",
+  "author": "Lumen",
+  "description": "Place one picture over another in its own window - animated GIFs and WebPs keep moving. Drag or snap the forefront to 9 positions, scale it, fade it, and save a GIF, WebP or PNG.",
+  "min_app": "1.0.0-beta.7",
+  "abi": 1,
+  "category": "Tools",
+  "extra_memory_mb": 1536,
+  "permissions": [
+    "files"
+  ],
+  "panel": "overlay",
+  "commands": [
+    {
+      "id": "open",
+      "name": "Overlay Studio…",
+      "menu": "Plugins",
+      "description": "Place one picture over another in its own window - animated GIFs and WebPs keep moving.",
+      "params": []
+    }
+  ]
+}

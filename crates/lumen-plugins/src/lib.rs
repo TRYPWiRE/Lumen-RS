@@ -16,7 +16,7 @@ pub mod registry;
 pub mod runtime;
 pub mod update;
 
-pub use manifest::{Command, Manifest, Param, ParamKind};
+pub use manifest::{Command, Manifest, NewLayer, Param, ParamKind};
 pub use package::Package;
 
 #[derive(Debug)]

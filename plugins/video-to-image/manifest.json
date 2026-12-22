@@ -1,0 +1,25 @@
+{
+  "id": "video-to-image",
+  "name": "Video to Image",
+  "version": "1.0.0",
+  "author": "Lumen",
+  "description": "Step through a video frame by frame in its own window, then save the exact frame as PNG or JPEG, copy it, or open it in Lumen. Reads MP4, MOV, M4V, WebM and MKV (H.264, HEVC, VP8, VP9, AV1).",
+  "min_app": "1.0.0-beta.7",
+  "abi": 1,
+  "category": "Tools",
+  "extra_memory_mb": 2048,
+  "permissions": [
+    "files",
+    "video"
+  ],
+  "panel": "video",
+  "commands": [
+    {
+      "id": "open",
+      "name": "Video to Image…",
+      "menu": "Plugins",
+      "description": "Step through a video frame by frame.",
+      "params": []
+    }
+  ]
+}

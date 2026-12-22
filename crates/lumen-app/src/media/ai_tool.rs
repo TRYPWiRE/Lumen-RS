@@ -1,0 +1,477 @@
+//! Background Remover and Watermark Remover. Open a picture (or use the one open in Lumen); the AI finds the
+//! subject or the text watermark, you touch up the mask with a brush, then save the result or bring it into
+//! Lumen. The AI engine and each model download once, the first time they're needed.
+
+use std::path::PathBuf;
+use std::sync::atomic::AtomicBool;
+use std::sync::Arc;
+
+use egui::{Color32, RichText, Vec2};
+use image::{GrayImage, Luma, RgbaImage};
+use serde_json::json;
+
+use super::ai_runtime as rt;
+use super::*;
+
+#[derive(Clone, Copy, PartialEq)]
+pub enum Kind {
+    Background,
+    Watermark,
+}
+
+const BG_MODELS: [&str; 3] = ["u2netp", "u2net", "u2net_human_seg"];
+
+enum Done {
+    Mask(GrayImage),
+    Image(RgbaImage),
+    Bytes(Vec<u8>),
+}
+
+pub struct AiTool {
+    pub open: bool,
+    kind: Kind,
+    logic: Logic,
+    name: String,
+    path: Option<PathBuf>,
+    /// The picture being worked on (Watermark: after each removal).
+    image: Option<Arc<RgbaImage>>,
+    original: Option<Arc<RgbaImage>>,
+    mask: Option<GrayImage>,
+    tex: Option<egui::TextureHandle>,
+    overlay: Option<egui::TextureHandle>,
+    dirty: bool,
+    model: usize,
+    hardness: f32,
+    shrink: i32,
+    brush: f32,
+    erase: bool,
+    last_pt: Option<egui::Pos2>,
+    work: Option<(Work<Result<Done, String>>, Option<Out>)>,
+    message: Option<(String, bool)>,
+    pub rect: Option<egui::Rect>,
+}
+
+#[derive(Clone)]
+enum Out {
+    Save(PathBuf),
+    Open,
+    Layer,
+}
+
+impl HasOpen for AiTool {
+    fn set_open(&mut self) {
+        self.open = true;
+    }
+}
+
+/// Downscaled copy for the screen (longest side ≤ 1600).
+fn screen_size(w: u32, h: u32) -> (u32, u32) {
+    let k = (1600.0 / w.max(h) as f32).min(1.0);
+    (((w as f32 * k) as u32).max(1), ((h as f32 * k) as u32).max(1))
+}
+
+impl AiTool {
+    pub fn new(kind: Kind, logic: Logic) -> AiTool {
+        AiTool {
+            open: true, kind, logic, name: String::new(), path: None, image: None, original: None, mask: None, tex: None, overlay: None,
+            dirty: false, model: 0, hardness: 50.0, shrink: 0, brush: 30.0, erase: false, last_pt: None, work: None, message: None, rect: None,
+        }
+    }
+
+    fn title(&self) -> &'static str {
+        match self.kind {
+            Kind::Background => "Background Remover",
+            Kind::Watermark => "Watermark Remover",
+        }
+    }
+
+    fn set_image(&mut self, ctx: &egui::Context, img: RgbaImage, name: String, path: Option<PathBuf>) {
+        let (w, h) = img.dimensions();
+        if w as u64 * h as u64 > 80_000_000 {
+            self.message = Some((format!("{w} × {h} is too big for the AI tools (80 megapixels at most)."), true));
+            return;
+        }
+        let img = Arc::new(img);
+        self.original = Some(img.clone());
+        self.mask = Some(match self.kind {
+            // background: everything kept until the AI (or the brush) says otherwise
+            Kind::Background => GrayImage::from_pixel(w, h, Luma([255])),
+            Kind::Watermark => GrayImage::new(w, h),
+        });
+        self.image = Some(img);
+        self.name = name;
+        self.path = path;
+        self.refresh(ctx);
+        self.message = None;
+    }
+
+    fn load_path(&mut self, ctx: &egui::Context, path: PathBuf) {
+        match read_for_plugin(&path).and_then(|b| lumen_media::decode(&b, 1)) {
+            Ok(mut a) => {
+                let name = stem(&path);
+                self.set_image(ctx, a.frames.swap_remove(0), name, Some(path));
+            }
+            Err(e) => self.message = Some((e, true)),
+        }
+    }
+
+    /// Rebuild the screen textures from the picture and mask.
+    fn refresh(&mut self, ctx: &egui::Context) {
+        let (Some(img), Some(mask)) = (&self.image, &self.mask) else { return };
+        let (sw, sh) = screen_size(img.width(), img.height());
+        let small = image::imageops::resize(img.as_ref(), sw, sh, image::imageops::FilterType::Triangle);
+        let m = image::imageops::resize(mask, sw, sh, image::imageops::FilterType::Triangle);
+        let ci = match self.kind {
+            // the cut-out as it will be
+            Kind::Background => {
+                let c = lumen_media::ai::cutout(&small, &m, self.hardness, (self.shrink as f32 * sw as f32 / img.width() as f32).round() as i32);
+                egui::ColorImage::from_rgba_unmultiplied([sw as usize, sh as usize], c.as_raw())
+            }
+            Kind::Watermark => egui::ColorImage::from_rgba_unmultiplied([sw as usize, sh as usize], small.as_raw()),
+        };
+        self.tex = Some(ctx.load_texture("ai-tool-image", ci, egui::TextureOptions::LINEAR));
+        if self.kind == Kind::Watermark {
+            let mut ov = vec![0u8; (sw * sh * 4) as usize];
+            for (i, p) in m.pixels().enumerate() {
+                if p[0] > 127 {
+                    ov[i * 4..i * 4 + 4].copy_from_slice(&[255, 40, 80, 140]);
+                }
+            }
+            self.overlay = Some(ctx.load_texture("ai-tool-mask", egui::ColorImage::from_rgba_unmultiplied([sw as usize, sh as usize], &ov), egui::TextureOptions::NEAREST));
+        }
+        self.dirty = false;
+    }
+
+    fn paint(&mut self, from: (f32, f32), to: (f32, f32)) {
+        let Some(mask) = &mut self.mask else { return };
+        // Keep / Mark paint 255; Erase / Unmark paint 0
+        let v = if self.erase { 0u8 } else { 255u8 };
+        let r = self.brush.max(1.0);
+        let steps = (((to.0 - from.0).hypot(to.1 - from.1) / (r * 0.3)).ceil() as usize).max(1);
+        let (w, h) = mask.dimensions();
+        for s in 0..=steps {
+            let t = s as f32 / steps as f32;
+            let (cx, cy) = (from.0 + (to.0 - from.0) * t, from.1 + (to.1 - from.1) * t);
+            let (x0, x1) = ((cx - r).max(0.0) as u32, ((cx + r) as u32).min(w.saturating_sub(1)));
+            let (y0, y1) = ((cy - r).max(0.0) as u32, ((cy + r) as u32).min(h.saturating_sub(1)));
+            for y in y0..=y1 {
+                for x in x0..=x1 {
+                    if (x as f32 + 0.5 - cx).hypot(y as f32 + 0.5 - cy) <= r {
+                        mask.put_pixel(x, y, Luma([v]));
+                    }
+                }
+            }
+        }
+        self.dirty = true;
+    }
+
+    /// Run the AI: subject mask (Background) or text mask (Watermark).
+    fn find(&mut self, ctx: &egui::Context) {
+        let Some(img) = self.image.clone() else { return };
+        let (kind, model) = (self.kind, if self.kind == Kind::Background { BG_MODELS[self.model] } else { "text-det" });
+        self.message = None;
+        self.work = Some((Work::start(ctx, "Getting the AI ready", move |p| {
+            let cancel = AtomicBool::new(false);
+            let prog = |f: f32| p.set(f * 0.5);
+            rt::ensure_runtime(&cancel, &prog)?;
+            let path = rt::ensure_model(model, &cancel, &prog)?;
+            p.set(0.6);
+            let (w, h) = img.dimensions();
+            match kind {
+                Kind::Background => {
+                    let (_, out) = rt::run(&path, vec![(vec![1, 3, 320, 320], lumen_media::ai::u2net_input(&img))])?;
+                    Ok(Done::Mask(lumen_media::ai::u2net_mask(&out, w, h)))
+                }
+                Kind::Watermark => {
+                    let (x, pw, ph) = lumen_media::ai::det_input(&img, 960);
+                    let (_, out) = rt::run(&path, vec![(vec![1, 3, ph as i64, pw as i64], x)])?;
+                    Ok(Done::Mask(lumen_media::ai::det_mask(&out, pw, ph, w, h, 0.3, 4)))
+                }
+            }
+        }), None));
+    }
+
+    /// Watermark: fill the marked areas (Fast in the plugin, Effective with the LaMa model).
+    fn remove(&mut self, ctx: &egui::Context, effective: bool) {
+        let (Some(img), Some(mask)) = (self.image.clone(), self.mask.clone()) else { return };
+        if lumen_media::ai::mask_bounds(&mask).is_none() {
+            self.message = Some(("Mark the watermark first: press Find Text, or paint over it.".into(), true));
+            return;
+        }
+        let logic = self.logic.clone();
+        self.message = None;
+        self.work = Some((Work::start(ctx, if effective { "Rebuilding what was behind it" } else { "Filling it in" }, move |p| {
+            if !effective {
+                let png = lumen_media::encode_still(&img, "png", 0)?;
+                let m = lumen_media::encode_still(&image::DynamicImage::ImageLuma8(mask).to_rgba8(), "png", 0)?;
+                let (_, files) = logic.request("fill-fast", &json!({}), &[&png, &m], p)?;
+                let out = lumen_media::decode(files.first().ok_or("The plugin gave back nothing.")?, 1)?;
+                return Ok(Done::Image(out.frames.into_iter().next().unwrap()));
+            }
+            let cancel = AtomicBool::new(false);
+            let prog = |f: f32| p.set(f * 0.4);
+            rt::ensure_runtime(&cancel, &prog)?;
+            let path = rt::ensure_model("lama", &cancel, &prog)?;
+            let mut out = img.as_ref().clone();
+            let boxes = lumen_media::ai::lama_boxes(&mask);
+            for (n, b) in boxes.iter().enumerate() {
+                if p.is_cancelled() {
+                    return Err("Cancelled".into());
+                }
+                p.set(0.4 + 0.6 * n as f32 / boxes.len().max(1) as f32);
+                let (x, m) = lumen_media::ai::lama_input(&out, &mask, *b);
+                let (_, res) = rt::run(&path, vec![(vec![1, 3, 512, 512], x), (vec![1, 1, 512, 512], m)])?;
+                lumen_media::ai::lama_apply(&mut out, &mask, *b, &res);
+            }
+            Ok(Done::Image(out))
+        }), None));
+    }
+
+    /// The finished picture as PNG (Background: the cut-out from the plugin).
+    fn export(&mut self, ctx: &egui::Context, out: Out) {
+        let (Some(img), Some(mask)) = (self.image.clone(), self.mask.clone()) else { return };
+        let (kind, logic, hardness, shrink) = (self.kind, self.logic.clone(), self.hardness, self.shrink);
+        self.work = Some((Work::start(ctx, "Finishing", move |p| {
+            let png = lumen_media::encode_still(&img, "png", 0)?;
+            match kind {
+                Kind::Background => {
+                    let m = lumen_media::encode_still(&image::DynamicImage::ImageLuma8(mask).to_rgba8(), "png", 0)?;
+                    let (_, files) = logic.request("cutout", &json!({"hardness": hardness, "shrink": shrink}), &[&png, &m], p)?;
+                    Ok(Done::Bytes(files.into_iter().next().ok_or("The plugin gave back nothing.")?))
+                }
+                Kind::Watermark => Ok(Done::Bytes(png)),
+            }
+        }), Some(out)));
+    }
+
+    fn poll(&mut self, ctx: &egui::Context) -> Option<WebAction> {
+        let (w, _) = self.work.as_ref()?;
+        let r = w.poll()?;
+        let cancelled = w.progress.is_cancelled();
+        let (_, out) = self.work.take().unwrap();
+        match r.and_then(|x| x) {
+            Ok(Done::Mask(m)) => {
+                match (self.kind, &mut self.mask) {
+                    // text found is added to what's already marked
+                    (Kind::Watermark, Some(old)) if old.dimensions() == m.dimensions() => {
+                        for (a, b) in old.pixels_mut().zip(m.pixels()) {
+                            a[0] = a[0].max(b[0]);
+                        }
+                    }
+                    _ => self.mask = Some(m),
+                }
+                if self.kind == Kind::Watermark && self.mask.as_ref().and_then(lumen_media::ai::mask_bounds).is_none() {
+                    self.message = Some(("No text found - paint over the watermark instead.".into(), false));
+                }
+                self.refresh(ctx);
+            }
+            Ok(Done::Image(img)) => {
+                self.image = Some(Arc::new(img));
+                if let Some(m) = &mut self.mask {
+                    *m = GrayImage::new(m.width(), m.height());
+                }
+                self.message = Some(("Done. Mark anything left over and remove it again, or save.".into(), false));
+                self.refresh(ctx);
+            }
+            Ok(Done::Bytes(png)) => match out {
+                Some(Out::Save(p)) => {
+                    self.message = Some(match write_file(&p, &png) {
+                        Ok(()) => (format!("Saved {}", p.display()), false),
+                        Err(e) => (e, true),
+                    })
+                }
+                Some(o) => match lumen_media::decode(&png, 1) {
+                    Ok(a) => {
+                        let f = &a.frames[0];
+                        let item = vec![(self.name.clone(), f.width(), f.height(), f.as_raw().clone())];
+                        return Some(if matches!(o, Out::Layer) { WebAction::AddLayers(item) } else { WebAction::Open(item) });
+                    }
+                    Err(e) => self.message = Some((e, true)),
+                },
+                None => {}
+            },
+            Err(_) if cancelled => self.message = Some(("Cancelled.".into(), false)),
+            Err(e) => self.message = Some((e, true)),
+        }
+        None
+    }
+
+    pub fn window(&mut self, ctx: &egui::Context, host: &Host) -> (Option<WebAction>, Option<String>, bool) {
+        let mut action = self.poll(ctx);
+        let theme = host.theme;
+        let mut open = self.open;
+        let dropped = dropped_on(ctx, self.rect);
+        let took = !dropped.is_empty();
+        if let Some(p) = dropped.into_iter().next() {
+            self.load_path(ctx, p);
+        }
+        let busy = self.work.is_some();
+        let has = self.image.is_some();
+        let resp = tool_window(self.title(), &mut open, ctx, [1040.0, 720.0]).show(ctx, |ui| {
+            ui.horizontal_top(|ui| {
+                ui.vertical(|ui| {
+                    ui.set_width(300.0);
+                    egui::ScrollArea::vertical().id_salt("ai-left").show(ui, |ui| {
+                        heading(ui, theme, "Picture");
+                        ui.horizontal(|ui| {
+                            if primary(ui, theme, !busy, "Open picture…").clicked() {
+                                if let Some(p) = pick_files("Choose a picture", "Pictures", IMAGE_EXTS, false).into_iter().next() {
+                                    self.load_path(ctx, p);
+                                }
+                            }
+                            if ui.add_enabled(!busy, egui::Button::new("Use Lumen Image")).clicked() {
+                                match (host.lumen_image)() {
+                                    Some((name, img)) => self.set_image(ctx, img, name, None),
+                                    None => self.message = Some(("Open or create a picture in Lumen first.".into(), true)),
+                                }
+                            }
+                        });
+                        if let Some(img) = &self.image {
+                            dim(ui, theme, &format!("{} — {} × {}", self.name, img.width(), img.height()));
+                        }
+                        match self.kind {
+                            Kind::Background => {
+                                heading(ui, theme, "Find the subject");
+                                egui::ComboBox::from_id_salt("ai-model").width(260.0).selected_text(rt::model(BG_MODELS[self.model]).map(|m| m.name).unwrap_or_default()).show_ui(ui, |ui| {
+                                    for (i, id) in BG_MODELS.iter().enumerate() {
+                                        let m = rt::model(id).unwrap();
+                                        let note = if rt::have_model(id) { String::new() } else { format!(" ({} MB download)", m.mb) };
+                                        ui.selectable_value(&mut self.model, i, format!("{}{note}", m.name));
+                                    }
+                                });
+                                if primary(ui, theme, has && !busy, "Remove Background").clicked() {
+                                    self.find(ctx);
+                                }
+                                heading(ui, theme, "Edges");
+                                let a = ui.add(egui::Slider::new(&mut self.hardness, 0.0..=100.0).text("Hardness").fixed_decimals(0)).changed();
+                                let b = ui.add(egui::Slider::new(&mut self.shrink, -10..=20).text("Shrink").suffix(" px")).on_hover_text("Pull the edge in to drop leftover background").changed();
+                                if a || b {
+                                    self.dirty = true;
+                                }
+                            }
+                            Kind::Watermark => {
+                                heading(ui, theme, "Mark the watermark");
+                                if primary(ui, theme, has && !busy, "Find Text").on_hover_text("The AI marks text watermarks for you (5 MB download the first time)").clicked() {
+                                    self.find(ctx);
+                                }
+                                dim(ui, theme, "Logos and shapes: paint over them with the brush.");
+                            }
+                        }
+                        heading(ui, theme, "Brush");
+                        ui.horizontal(|ui| {
+                            let (keep, drop) = match self.kind {
+                                Kind::Background => ("Keep", "Erase"),
+                                Kind::Watermark => ("Mark", "Unmark"),
+                            };
+                            ui.radio_value(&mut self.erase, false, keep);
+                            ui.radio_value(&mut self.erase, true, drop);
+                        });
+                        ui.add(egui::Slider::new(&mut self.brush, 2.0..=300.0).text("Size").suffix(" px").logarithmic(true));
+                        if ui.add_enabled(has && !busy, egui::Button::new(if self.kind == Kind::Background { "Reset mask" } else { "Clear marks" })).clicked() {
+                            if let Some(m) = &mut self.mask {
+                                let v = if self.kind == Kind::Background { 255 } else { 0 };
+                                *m = GrayImage::from_pixel(m.width(), m.height(), Luma([v]));
+                                self.dirty = true;
+                            }
+                        }
+                        if self.kind == Kind::Watermark {
+                            heading(ui, theme, "Remove");
+                            ui.horizontal(|ui| {
+                                if primary(ui, theme, has && !busy, "Fast").on_hover_text("Instant: blends in colours from around it. Best on skies, walls and blur").clicked() {
+                                    self.remove(ctx, false);
+                                }
+                                if primary(ui, theme, has && !busy, "Effective").on_hover_text("The AI rebuilds the detail behind it (208 MB download the first time)").clicked() {
+                                    self.remove(ctx, true);
+                                }
+                            });
+                            if ui.add_enabled(has && !busy && self.original.as_ref().map(Arc::as_ptr) != self.image.as_ref().map(Arc::as_ptr), egui::Button::new("Start over")).clicked() {
+                                self.image = self.original.clone();
+                                self.dirty = true;
+                            }
+                        }
+                        heading(ui, theme, "Result");
+                        ui.horizontal(|ui| {
+                            if primary(ui, theme, has && !busy, "Save PNG…").clicked() {
+                                let suffix = if self.kind == Kind::Background { "cutout" } else { "clean" };
+                                let base = self.path.as_ref().map(|p| p.with_file_name(format!("{}-{suffix}.png", stem(p)))).unwrap_or_else(|| pictures_dir().join(format!("{}-{suffix}.png", self.name)));
+                                if let Some(p) = save_dialog("Save the result", &unique_path(&base), "png") {
+                                    self.export(ctx, Out::Save(p));
+                                }
+                            }
+                            if ui.add_enabled(has && !busy, egui::Button::new("Open in Lumen")).clicked() {
+                                self.export(ctx, Out::Open);
+                            }
+                        });
+                        if ui.add_enabled(has && !busy, egui::Button::new("Add as Layer")).clicked() {
+                            self.export(ctx, Out::Layer);
+                        }
+                        if let Some((w, _)) = &self.work {
+                            if progress_row(ui, w) {
+                                w.cancel();
+                            }
+                        }
+                        if let Some((m, err)) = &self.message {
+                            if *err { ui.colored_label(ui.visuals().error_fg_color, m) } else { ui.colored_label(theme.c("accent"), m) };
+                        }
+                    });
+                });
+                ui.separator();
+                // the canvas: paint on it with the brush
+                ui.vertical(|ui| {
+                    let avail = ui.available_size() - Vec2::new(0.0, 22.0);
+                    let (rect, resp) = ui.allocate_exact_size(avail, egui::Sense::drag());
+                    let p = ui.painter_at(rect);
+                    p.rect_filled(rect, 8.0, theme.c("pasteboard"));
+                    let (Some(tex), Some(img)) = (&self.tex, &self.image) else {
+                        p.text(rect.center(), egui::Align2::CENTER_CENTER, "Open a picture, or drop one here", egui::FontId::proportional(14.0), theme.c("text_dim"));
+                        return;
+                    };
+                    let (iw, ih) = (img.width() as f32, img.height() as f32);
+                    let k = ((rect.width() - 16.0) / iw).min((rect.height() - 16.0) / ih);
+                    let r = egui::Rect::from_center_size(rect.center(), Vec2::new(iw, ih) * k);
+                    let uv = egui::Rect::from_min_max(egui::pos2(0.0, 0.0), egui::pos2(1.0, 1.0));
+                    if self.kind == Kind::Background {
+                        checker(&p, r);
+                    }
+                    p.image(tex.id(), r, uv, Color32::WHITE);
+                    if let Some(ov) = &self.overlay {
+                        if self.kind == Kind::Watermark {
+                            p.image(ov.id(), r, uv, Color32::WHITE);
+                        }
+                    }
+                    if let Some(pos) = resp.hover_pos() {
+                        p.circle_stroke(pos, self.brush * k, egui::Stroke::new(1.5_f32, if self.erase { Color32::from_rgb(255, 90, 90) } else { theme.c("accent") }));
+                        ctx.set_cursor_icon(egui::CursorIcon::Crosshair);
+                    }
+                    if !busy {
+                        if let Some(pos) = resp.interact_pointer_pos().filter(|_| resp.dragged() || resp.drag_started()) {
+                            let to = ((pos.x - r.left()) / k, (pos.y - r.top()) / k);
+                            let from = self.last_pt.map(|q| ((q.x - r.left()) / k, (q.y - r.top()) / k)).unwrap_or(to);
+                            self.paint(from, to);
+                            self.last_pt = Some(pos);
+                        }
+                        if resp.drag_stopped() {
+                            self.last_pt = None;
+                        }
+                    }
+                    ui.label(RichText::new(match self.kind {
+                        Kind::Background => "Paint with Keep to bring parts back, Erase to remove more. See-through parts show a checkerboard.",
+                        Kind::Watermark => "Paint over anything that should go. Marked parts are red.",
+                    }).small().color(theme.c("text_dim")));
+                });
+            });
+        });
+        // update the screen copy at most every few frames while painting
+        if self.dirty && ctx.input(|i| !i.pointer.any_down()) || self.dirty && ctx.cumulative_pass_nr() % 4 == 0 {
+            self.refresh(ctx);
+        }
+        self.rect = resp.map(|r| r.response.rect);
+        if !open {
+            if let Some((w, _)) = &self.work {
+                w.cancel();
+            }
+        }
+        self.open = open;
+        (action.take(), None, took)
+    }
+}

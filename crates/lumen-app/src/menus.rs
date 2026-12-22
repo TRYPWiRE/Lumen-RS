@@ -141,7 +141,9 @@ pub fn menu_bar(app: &mut LumenApp, ctx: &Context) {
                 ui.menu_button("Adjustments", |ui| {
                     item(app, ui, Act::Invert, doc);
                     item(app, ui, Act::Desaturate, doc);
-                    item(app, ui, Act::HueSat, doc);
+                    if app.plugin_with_command("hue-saturation").is_none() {
+                        item(app, ui, Act::HueSat, doc);
+                    }
                     plugin_items(app, ui, &["Image", "Adjustments"], &[]);
                 });
                 ui.separator();
@@ -371,7 +373,10 @@ impl LumenApp {
             }
             Act::Invert if has => self.run_builtin(ctx, "invert"),
             Act::Desaturate if has => self.run_builtin(ctx, "desaturate"),
-            Act::HueSat if has => self.run_builtin(ctx, "hue-saturation"),
+            Act::HueSat if has => match self.plugin_with_command("hue-saturation") {
+                Some(pid) => self.run_plugin(ctx, &pid, "hue-saturation", None),
+                None => self.run_builtin(ctx, "hue-saturation"),
+            },
             Act::ImageSize if has => {
                 let s = &self.views[self.active].doc.state;
                 self.dialog = Some(Dialog::ImageSize { w: s.w, h: s.h, keep: true, resample: 3, ratio: s.w as f32 / s.h as f32 });

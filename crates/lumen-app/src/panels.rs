@@ -163,30 +163,42 @@ pub fn status_bar(app: &mut LumenApp, ctx: &Context) {
 
 // ------------------------------------------------------------------------------------------------ side panels
 pub fn side_panels(app: &mut LumenApp, ctx: &Context) {
-    let frame = egui::Frame::new().fill(app.theme.c("window")).inner_margin(egui::Margin::same(6))
+    let frame = egui::Frame::new().fill(app.theme.c("window")).inner_margin(egui::Margin::same(8))
         .stroke(Stroke::new(1.0_f32, app.theme.c("border")));
-    egui::SidePanel::right("panels").resizable(true).default_width(290.0).width_range(240.0..=480.0).frame(frame).show(ctx, |ui| {
-        let mut top = app.tab_top;
-        tab_strip(app, ui, &["Color", "Swatches"], &mut top);
-        app.tab_top = top;
-        egui::Frame::new().inner_margin(egui::Margin::symmetric(2, 6)).show(ui, |ui| {
-            if app.tab_top == 1 { swatches(app, ui) } else { color_panel(app, ui) }
+    // each group of panels sits on its own rounded card
+    let card = |app: &LumenApp| egui::Frame::new().fill(app.theme.c("alt_row")).corner_radius(10.0).inner_margin(egui::Margin::same(8))
+        .stroke(Stroke::new(1.0_f32, app.theme.c("separator")));
+    egui::SidePanel::right("panels").resizable(true).default_width(318.0).width_range(280.0..=520.0).frame(frame).show(ctx, |ui| {
+        card(app).show(ui, |ui| {
+            ui.set_width(ui.available_width());
+            let mut top = app.tab_top;
+            tab_strip(app, ui, &["Color", "Swatches"], &mut top);
+            app.tab_top = top;
+            egui::Frame::new().inner_margin(egui::Margin::symmetric(2, 6)).show(ui, |ui| {
+                if app.tab_top == 1 { swatches(app, ui) } else { color_panel(app, ui) }
+            });
         });
-        ui.separator();
-        let mut mid = app.tab_mid;
-        tab_strip(app, ui, &["Navigator", "Info", "History"], &mut mid);
-        app.tab_mid = mid;
-        egui::Frame::new().inner_margin(egui::Margin::symmetric(2, 6)).show(ui, |ui| {
-            ui.set_height(150.0);
-            match app.tab_mid {
-                2 => history(app, ui),
-                1 => info(app, ui),
-                _ => navigator(app, ui),
-            }
+        ui.add_space(6.0);
+        card(app).show(ui, |ui| {
+            ui.set_width(ui.available_width());
+            let mut mid = app.tab_mid;
+            tab_strip(app, ui, &["Navigator", "Info", "History"], &mut mid);
+            app.tab_mid = mid;
+            egui::Frame::new().inner_margin(egui::Margin::symmetric(2, 6)).show(ui, |ui| {
+                ui.set_height(118.0);
+                match app.tab_mid {
+                    2 => history(app, ui),
+                    1 => info(app, ui),
+                    _ => navigator(app, ui),
+                }
+            });
         });
-        ui.separator();
-        ui.label(RichText::new("Layers").strong());
-        layers(app, ui);
+        ui.add_space(6.0);
+        card(app).show(ui, |ui| {
+            ui.set_width(ui.available_width());
+            ui.label(RichText::new("Layers").strong().color(app.theme.c("text_strong")));
+            layers(app, ui);
+        });
     });
 }
 
@@ -194,7 +206,7 @@ fn tab_strip(app: &LumenApp, ui: &mut Ui, names: &[&str], current: &mut usize) {
     ui.horizontal(|ui| {
         for (i, n) in names.iter().enumerate() {
             let on = *current == i;
-            let txt = RichText::new(*n).color(if on { app.theme.c("text_strong") } else { app.theme.c("text_dim") });
+            let txt = RichText::new(*n).color(if on { app.theme.c("accent_text") } else { app.theme.c("text_dim") });
             if ui.selectable_label(on, txt).clicked() {
                 *current = i;
             }
@@ -409,7 +421,7 @@ fn navigator(app: &mut LumenApp, ui: &mut Ui) {
     let (x1, y1) = v.to_doc(v.viewport.max);
     let f = size.x / s.w as f32;
     let vr = ERect::from_min_max(img_r.min + Vec2::new(x0 * f, y0 * f), img_r.min + Vec2::new(x1 * f, y1 * f)).intersect(img_r.expand(1.0));
-    ui.painter().rect_stroke(vr, 0.0, Stroke::new(1.5_f32, Color32::from_rgb(230, 60, 60)), egui::StrokeKind::Middle);
+    ui.painter().rect_stroke(vr, 0.0, Stroke::new(2.0_f32, app.theme.c("accent")), egui::StrokeKind::Middle);
     if resp.dragged() || resp.clicked() {
         if let Some(p) = resp.interact_pointer_pos() {
             let dx = (p.x - img_r.min.x) / f;
@@ -495,6 +507,8 @@ fn layers(app: &mut LumenApp, ui: &mut Ui) {
                 }
             });
             ui.horizontal(|ui| {
+                ui.spacing_mut().item_spacing.x = 4.0;
+                ui.spacing_mut().button_padding.x = 6.0;
                 ui.label("Lock");
                 let mut changed = false;
                 changed |= ui.toggle_value(&mut l.lock_alpha, "Alpha").on_hover_text("Lock transparent pixels").changed();

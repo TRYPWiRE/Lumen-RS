@@ -35,10 +35,22 @@ pub struct Manifest {
 /// Permissions a plugin can ask for, and how Lumen explains them before installing.
 pub const PERMISSIONS: &[(&str, &str)] = &[
     ("browser", "Open web pages in a browser window (Microsoft Edge or Chrome, using its own Lumen profile), read the pages you open there, and download their images"),
+    ("files", "Read the files you pick or drop on its window, and save results where you choose"),
+    ("video", "Read the videos you pick (Lumen decodes them, using Windows' own video decoders when it can)"),
+    ("models", "Download its AI model once from the internet (the file is checked against a fingerprint before use)"),
 ];
 
-/// Windows Lumen can provide for plugins, and the permission each needs.
-pub const PANELS: &[(&str, &str)] = &[("web-images", "browser")];
+/// Windows Lumen can provide for plugins, and the permissions each needs.
+pub const PANELS: &[(&str, &[&str])] = &[
+    ("web-images", &["browser"]),
+    ("optimiser", &["files"]),
+    ("converter", &["files"]),
+    ("flipbook", &["files"]),
+    ("overlay", &["files"]),
+    ("video", &["files", "video"]),
+    ("background-remover", &["files", "models"]),
+    ("watermark-remover", &["files", "models"]),
+];
 
 pub fn permission_text(p: &str) -> &'static str {
     PERMISSIONS.iter().find(|(k, _)| *k == p).map(|(_, t)| *t).unwrap_or("Something this Lumen doesn't know about")
@@ -68,6 +80,28 @@ pub struct Command {
     /// Settings used for the catalogue's preview animation (stronger than the defaults so the change shows).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub demo: Option<serde_json::Map<String, serde_json::Value>>,
+    /// Keyboard shortcut, e.g. "Ctrl+L" or "Alt+Shift+Ctrl+B".
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub shortcut: String,
+    /// Put the result on a new layer next to the active one instead of changing it (e.g. layer styles).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub new_layer: Option<NewLayer>,
+}
+
+/// Where a command's result goes when it makes a new layer.
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
+pub struct NewLayer {
+    /// Layer name; "{layer}" is replaced by the active layer's name.
+    pub name: String,
+    /// Above the active layer (true) or below it.
+    #[serde(default)]
+    pub above: bool,
+    /// Blend mode name, e.g. "Normal", "Multiply", "Screen", "Overlay", "Color". A choice parameter's value can
+    /// pick it instead: "param:<id>" with the options in `blends`.
+    #[serde(default)]
+    pub blend: String,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub blends: Vec<String>,
 }
 
 fn filter_menu() -> String {
@@ -93,7 +127,10 @@ pub enum ParamKind {
     Int { min: i64, max: i64, default: i64, #[serde(default)] unit: String },
     Bool { default: bool },
     Choice { options: Vec<String>, #[serde(default)] default: usize },
+    /// "#rrggbb", or "fg" / "bg" for the current foreground / background colour.
     Color { default: String },
+    /// An editable tone curve for each channel. Value: {"0": [[x, y], ...], "1": ...} with 0..255 points.
+    Curve { channels: Vec<String> },
 }
 
 impl Param {
@@ -105,6 +142,11 @@ impl Param {
             ParamKind::Bool { default } => (*default).into(),
             ParamKind::Choice { default, .. } => (*default).into(),
             ParamKind::Color { default } => default.clone().into(),
+            ParamKind::Curve { channels } => {
+                let m: serde_json::Map<String, serde_json::Value> =
+                    (0..channels.len()).map(|i| (i.to_string(), serde_json::json!([[0, 0], [255, 255]]))).collect();
+                m.into()
+            }
         }
     }
 }
@@ -150,7 +192,7 @@ impl Manifest {
         if !self.panel.is_empty() {
             match PANELS.iter().find(|(k, _)| *k == self.panel) {
                 None => return Err(crate::Error::Invalid(format!("The plugin needs a newer Lumen (window “{}”).", self.panel))),
-                Some((_, need)) if !self.permissions.iter().any(|p| p == need) =>
+                Some((_, need)) if need.iter().any(|n| !self.permissions.iter().any(|p| p == n)) =>
                     return Err(crate::Error::Invalid("The plugin's window needs a permission it doesn't ask for.".into())),
                 _ => {}
             }
@@ -170,9 +212,18 @@ impl Manifest {
             if c.menu.len() > 120 || c.menu.split('/').count() > 4 || c.menu.split('/').any(|p| p.trim().is_empty()) {
                 return Err(bad("menu path"));
             }
+            if c.shortcut.len() > 40 {
+                return Err(bad("shortcut"));
+            }
+            if let Some(n) = &c.new_layer {
+                if n.name.trim().is_empty() || n.name.len() > 80 || n.blends.len() > 64 {
+                    return Err(bad("new layer"));
+                }
+            }
             let mut pids = std::collections::HashSet::new();
             for p in &c.params {
-                if !ok_id(&p.id) || p.label.len() > 80 || !pids.insert(&p.id) {
+                let ok_pid = |s: &str| ok_id(&s.replace('_', "-")) && !s.starts_with('_');
+                if !ok_pid(&p.id) || p.label.len() > 80 || !pids.insert(&p.id) {
                     return Err(bad("parameter id"));
                 }
                 let ok = match &p.kind {
@@ -183,8 +234,9 @@ impl Manifest {
                     ParamKind::Choice { options, default } => !options.is_empty() && options.len() <= 64 && *default < options.len(),
                     ParamKind::Color { default } => {
                         let h = default.trim_start_matches('#');
-                        h.len() == 6 && h.chars().all(|c| c.is_ascii_hexdigit())
+                        (h.len() == 6 && h.chars().all(|c| c.is_ascii_hexdigit())) || default == "fg" || default == "bg"
                     }
+                    ParamKind::Curve { channels } => !channels.is_empty() && channels.len() <= 8,
                 };
                 if !ok {
                     return Err(bad(&format!("parameter “{}” has bad limits", p.id)));
@@ -216,10 +268,31 @@ mod tests {
         assert!(Manifest::parse(br#"{"id":"ok","name":"x","version":"1","commands":[{"id":"a","name":"A","params":[
             {"id":"r","label":"R","kind":"int","min":5,"max":1,"default":3}]}]}"#).is_err(), "min > max");
         assert!(Manifest::parse(br#"{"id":"ok","name":"x","version":"1","commands":[{"id":"a","name":"A"},{"id":"a","name":"B"}]}"#).is_err());
-        assert!(Manifest::parse(br#"{"id":"ok","name":"x","version":"1","permissions":["files"]}"#).is_err(), "unknown permission");
+        assert!(Manifest::parse(br#"{"id":"ok","name":"x","version":"1","permissions":["camera"]}"#).is_err(), "unknown permission");
+        assert!(Manifest::parse(br#"{"id":"ok","name":"x","version":"1","panel":"video","permissions":["files"]}"#).is_err(), "panel missing one permission");
+        assert!(Manifest::parse(br#"{"id":"ok","name":"x","version":"1","commands":[{"id":"a","name":"A","params":[{"id":"in_black","label":"B","kind":"color","default":"fg"},{"id":"c","label":"C","kind":"curve","channels":["RGB"]}]}]}"#).is_ok());
         assert!(Manifest::parse(br#"{"id":"ok","name":"x","version":"1","panel":"web-images"}"#).is_err(), "panel without permission");
         assert!(Manifest::parse(br#"{"id":"ok","name":"x","version":"1","panel":"web-images","permissions":["browser"]}"#).is_ok());
-        let c = Command { id: "x".into(), name: "X".into(), menu: "Edit/Danger".into(), description: String::new(), params: vec![], preview: true, demo: None };
+        let c = Command { id: "x".into(), name: "X".into(), menu: "Edit/Danger".into(), description: String::new(), params: vec![], preview: true, demo: None, shortcut: String::new(), new_layer: None };
         assert_eq!(c.menu_path(), vec!["Plugins", "Edit", "Danger"]);
+    }
+}
+
+#[cfg(test)]
+mod shipped {
+    /// Every plugin in the repository has a valid manifest.
+    #[test]
+    fn all_plugin_manifests_are_valid() {
+        let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../plugins");
+        let mut n = 0;
+        for e in std::fs::read_dir(&dir).unwrap().flatten() {
+            let m = e.path().join("manifest.json");
+            if m.exists() {
+                let parsed = super::Manifest::parse(&std::fs::read(&m).unwrap());
+                assert!(parsed.is_ok(), "{}: {:?}", m.display(), parsed.err());
+                n += 1;
+            }
+        }
+        assert!(n >= 11, "only {n} plugins found");
     }
 }

@@ -58,10 +58,10 @@ echo.
 echo Installer: release\LumenSetup-%VER%.exe
 echo Test it, then run publish.bat to put this version on GitHub.
 :done
-pause
+if not "%1"=="nopause" pause
 exit /b 0
 :error
 echo.
 echo The build stopped - see the message above.
-pause
+if not "%1"=="nopause" pause
 exit /b 1

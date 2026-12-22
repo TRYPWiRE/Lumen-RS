@@ -85,10 +85,10 @@ if exist "%BOTDIR%\announce.py" (
 ) else (
     echo ^(App Updates bot not found at %BOTDIR% - set UPDATESBOT_DIR to its folder to announce automatically.^)
 )
-pause
+if not "%1"=="nopause" pause
 exit /b 0
 :error
 echo.
 echo Publishing stopped - see the message above.
-pause
+if not "%1"=="nopause" pause
 exit /b 1

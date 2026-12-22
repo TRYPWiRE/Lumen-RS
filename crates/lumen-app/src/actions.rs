@@ -152,3 +152,28 @@ pub fn long_label(a: Act) -> &'static str {
 pub fn is_plain(s: &KeyboardShortcut) -> bool {
     s.modifiers.is_none()
 }
+
+/// "Ctrl+L", "Alt+Shift+Ctrl+B"… → a shortcut (Ctrl is Cmd on a Mac).
+pub fn parse_shortcut(text: &str) -> Option<KeyboardShortcut> {
+    let (mut ctrl, mut shift, mut alt) = (false, false, false);
+    let mut key = None;
+    for part in text.split('+').map(str::trim) {
+        match part.to_ascii_lowercase().as_str() {
+            "ctrl" | "cmd" | "control" => ctrl = true,
+            "shift" => shift = true,
+            "alt" | "option" => alt = true,
+            _ => key = Key::from_name(part),
+        }
+    }
+    let mut m = Modifiers::NONE;
+    if ctrl {
+        m = m.plus(Modifiers::COMMAND);
+    }
+    if shift {
+        m = m.plus(Modifiers::SHIFT);
+    }
+    if alt {
+        m = m.plus(Modifiers::ALT);
+    }
+    Some(KeyboardShortcut::new(m, key?))
+}

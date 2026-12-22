@@ -38,6 +38,8 @@ pub struct DirectJob {
     pub label: String,
     pub job: Job<Result<Vec<u8>, String>>,
     pub progress: Arc<lumen_plugins::runtime::Progress>,
+    /// The result goes on a new layer (layer styles), with these settings.
+    pub effect: Option<(lumen_plugins::NewLayer, Map<String, Value>)>,
 }
 
 pub struct ActiveFilter {
@@ -58,6 +60,7 @@ pub struct LumenApp {
     pub dialog: Option<Dialog>,
     pub filter: Option<ActiveFilter>,
     pub direct_job: Option<DirectJob>,
+    pub media: crate::media::MediaTools,
     pub last_filter: Option<(Option<String>, String, Map<String, Value>)>,
     pub file_jobs: Vec<FileJob>,
     pub toasts: Vec<Toast>,
@@ -83,15 +86,19 @@ pub struct LumenApp {
 
 impl LumenApp {
     pub fn new(cc: &eframe::CreationContext<'_>, files: Vec<PathBuf>) -> LumenApp {
-        let settings = Settings::load();
+        let mut settings = Settings::load();
+        // the 1.0 redesign: anyone still on the old default theme gets the new Xbox look once
+        if !settings.redesign_seen {
+            if settings.theme == "lumen-dark" {
+                settings.theme = "xbox-dark".into();
+            }
+            settings.redesign_seen = true;
+            settings.save();
+        }
         let themes = theme::all_themes();
         let theme = themes.iter().find(|t| t.id == settings.theme).cloned().unwrap_or_else(Theme::default_theme);
-        cc.egui_ctx.set_visuals(theme.visuals());
-        let mut style = (*cc.egui_ctx.style()).clone();
-        style.spacing.item_spacing = Vec2::new(6.0, 5.0);
-        style.spacing.button_padding = Vec2::new(8.0, 3.0);
-        style.spacing.slider_width = 150.0;
-        cc.egui_ctx.set_style(style);
+        theme::install_fonts(&cc.egui_ctx);
+        theme.apply_style(&cc.egui_ctx);
         cc.egui_ctx.options_mut(|o| o.zoom_with_keyboard = false);
         let mut plugins = PluginManager::new();
         plugins.auto_update = settings.auto_update_plugins;
@@ -110,6 +117,7 @@ impl LumenApp {
             dialog: None,
             filter: None,
             direct_job: None,
+            media: Default::default(),
             last_filter: None,
             file_jobs: Vec::new(),
             toasts: Vec::new(),
@@ -134,6 +142,15 @@ impl LumenApp {
         #[cfg(feature = "native-web-images")]
         if std::env::var_os("LUMEN_NATIVE_WEB_IMAGES").is_some() {
             app.web.show_for("web-images", crate::web_images::Logic::Native);
+        }
+        // tests: LUMEN_NATIVE_PLUGINS=1 LUMEN_OPEN_PANEL=optimiser:gif-optimiser opens a tool window at start
+        #[cfg(feature = "native-plugins")]
+        if let (Some(_), Ok(spec)) = (std::env::var_os("LUMEN_NATIVE_PLUGINS"), std::env::var("LUMEN_OPEN_PANEL")) {
+            for one in spec.split(',') {
+                if let Some((panel, id)) = one.split_once(':') {
+                    app.media.open(panel, id, crate::media::Logic::Native(id.to_string()));
+                }
+            }
         }
         if app.settings.check_updates && !offline() {
             app.update.check(&cc.egui_ctx, false);
@@ -166,7 +183,7 @@ impl LumenApp {
     }
 
     pub fn set_theme(&mut self, ctx: &Context, t: Theme) {
-        ctx.set_visuals(t.visuals());
+        t.apply_style(ctx);
         self.settings.theme = t.id.clone();
         self.theme = t;
         self.settings.save();
@@ -462,18 +479,49 @@ impl LumenApp {
     }
 
     // ------------------------------------------------------------------ filters
-    pub fn run_action(&mut self, ctx: &Context, action: Action, plugin: Option<String>, params: Option<Map<String, Value>>) {
+    pub fn run_action(&mut self, ctx: &Context, mut action: Action, plugin: Option<String>, params: Option<Map<String, Value>>) {
+        // plugins get the foreground/background colours as "_fg"/"_bg", and "fg"/"bg" as a colour's value means them
+        let (fg, bg) = (lumen_pixels::hex(self.settings.fg), lumen_pixels::hex(self.settings.bg));
+        let resolve = move |m: &mut Map<String, Value>| {
+            for v in m.values_mut() {
+                match v.as_str() {
+                    Some("fg") => *v = Value::from(fg.clone()),
+                    Some("bg") => *v = Value::from(bg.clone()),
+                    _ => {}
+                }
+            }
+            m.insert("_fg".into(), Value::from(fg.clone()));
+            m.insert("_bg".into(), Value::from(bg.clone()));
+        };
+        let inner = action.runner.clone();
+        let r2 = resolve.clone();
+        action.runner = Arc::new(move |c, params, px, w, h, prog| {
+            let mut p = params.clone();
+            if let Value::Object(m) = &mut p {
+                r2(m);
+            }
+            inner(c, &p, px, w, h, prog)
+        });
+        let params = params.map(|mut m| {
+            resolve(&mut m);
+            m
+        });
         let Some(v) = self.views.get_mut(self.active) else { return };
         self.tools.finish_typing(v);
         let st = &v.doc.state;
         let Some(l) = st.active_layer() else { return };
-        if l.text.is_some() {
+        let effect = action.command.new_layer.is_some();
+        if effect && l.background {
+            return self.error("Layer styles can't be applied to the Background. Choose Layer ▸ New ▸ Layer from Background first.");
+        }
+        if l.text.is_some() && !effect {
             return self.error("This is a type layer - choose Layer ▸ Rasterize ▸ Type first.");
         }
-        if !l.can_paint() {
+        if !l.can_paint() && !effect {
             return self.error("This layer is locked.");
         }
-        let r = st.selection_bounds();
+        // layer styles work from the whole layer; everything else from the selection
+        let r = if effect { st.rect() } else { st.selection_bounds() };
         if r.is_empty() {
             return self.error("Nothing is selected.");
         }
@@ -487,10 +535,14 @@ impl LumenApp {
                 .filter(|(p, c, _)| p == &plugin && c == &action.command.id)
                 .map(|(_, _, m)| m.clone())
                 .unwrap_or_else(|| plugins_ui::defaults(&action.command));
+            let mut start = start;
+            resolve(&mut start);
             self.filter = Some(ActiveFilter { session: FilterSession::new(action, start, input, size), view_id: id, last: None, plugin });
         } else {
-            let params = params.unwrap_or_else(|| plugins_ui::defaults(&action.command));
+            let mut params = params.unwrap_or_else(|| plugins_ui::defaults(&action.command));
+            resolve(&mut params);
             self.last_filter = Some((plugin, action.command.id.clone(), params.clone()));
+            let effect = action.command.new_layer.clone().map(|n| (n, params.clone()));
             let prog = lumen_plugins::runtime::Progress::new();
             let p2 = prog.clone();
             let label = action.command.name.trim_end_matches('…').to_string();
@@ -498,7 +550,7 @@ impl LumenApp {
                 let mut px = input;
                 (action.runner)(&action.command.id, &Value::Object(params), &mut px, size.0, size.1, p2).map(|_| px)
             });
-            self.direct_job = Some(DirectJob { view_id: id, layer_id, rect: r, label, job, progress: prog });
+            self.direct_job = Some(DirectJob { view_id: id, layer_id, rect: r, label, job, progress: prog, effect });
         }
     }
 
@@ -515,9 +567,33 @@ impl LumenApp {
         }
     }
 
+    /// The installed plugin (if any) that has a command with this id.
+    pub fn plugin_with_command(&self, cmd: &str) -> Option<String> {
+        self.plugins.reg().plugins.iter()
+            .find(|p| p.package.manifest.commands.iter().any(|c| c.id == cmd))
+            .map(|p| p.package.manifest.id.clone())
+    }
+
     pub fn open_panel(&mut self, plugin_id: &str, panel: &str) {
         if panel != "web-images" {
-            return self.error("This plugin needs a newer Lumen.");
+            #[cfg(feature = "native-plugins")]
+            if std::env::var_os("LUMEN_NATIVE_PLUGINS").is_some() {
+                if !self.media.open(panel, plugin_id, crate::media::Logic::Native(plugin_id.to_string())) {
+                    self.error("This plugin needs a newer Lumen.");
+                }
+                return;
+            }
+            let compiled = self.plugins.reg().get(plugin_id).map(|p| p.plugin());
+            match compiled {
+                Some(Ok(p)) => {
+                    if !self.media.open(panel, plugin_id, crate::media::Logic::Wasm(p)) {
+                        self.error("This plugin needs a newer Lumen.");
+                    }
+                }
+                Some(Err(e)) => self.error(e.to_string()),
+                None => self.error("That plugin isn't installed any more."),
+            }
+            return;
         }
         #[cfg(feature = "native-web-images")]
         if std::env::var_os("LUMEN_NATIVE_WEB_IMAGES").is_some() {
@@ -612,9 +688,17 @@ impl LumenApp {
                     Some(Ok(px)) => {
                         if let Some(v) = self.views.iter_mut().find(|v| v.id == dj.view_id) {
                             let same = v.doc.state.active_layer().is_some_and(|l| l.id == dj.layer_id)
-                                && v.doc.state.selection_bounds() == dj.rect;
+                                && (dj.effect.is_some() || v.doc.state.selection_bounds() == dj.rect);
                             if !same {
                                 self.error(format!("The picture changed while {label} was running, so it wasn't applied."));
+                            } else if let Some((nl, params)) = &dj.effect {
+                                match place_effect(&mut v.doc, nl, params, &px) {
+                                    Ok(()) => v.doc.commit(&label),
+                                    Err(e) => {
+                                        v.doc.revert();
+                                        self.error(e);
+                                    }
+                                }
                             } else if let Err(e) = v.doc.apply_filter(&label, |buf, _, _| copy_same(buf, &px)) {
                                 v.doc.revert();
                                 self.error(e.to_string());
@@ -632,7 +716,14 @@ impl LumenApp {
             let v = &mut self.views[vi];
             v.doc.revert();
             if f.session.preview || f.session.finishing() {
-                let _ = v.doc.apply_filter_preview(|buf, _, _| copy_same(buf, &px));
+                match &f.session.action.command.new_layer {
+                    Some(nl) => {
+                        let _ = place_effect(&mut v.doc, nl, &f.session.params, &px);
+                    }
+                    None => {
+                        let _ = v.doc.apply_filter_preview(|buf, _, _| copy_same(buf, &px));
+                    }
+                }
             }
             f.last = Some(px);
         }
@@ -650,7 +741,15 @@ impl LumenApp {
                 let v = &mut self.views[vi];
                 v.doc.revert();
                 let label = f.session.action.command.name.trim_end_matches('…').to_string();
-                if let Err(e) = v.doc.apply_filter(&label, |buf, _, _| copy_same(buf, &px)) {
+                if let Some(nl) = f.session.action.command.new_layer.clone() {
+                    match place_effect(&mut v.doc, &nl, &params, &px) {
+                        Ok(()) => v.doc.commit(&label),
+                        Err(e) => {
+                            v.doc.revert();
+                            self.error(e);
+                        }
+                    }
+                } else if let Err(e) = v.doc.apply_filter(&label, |buf, _, _| copy_same(buf, &px)) {
                     v.doc.revert();
                     self.error(e.to_string());
                 }
@@ -658,6 +757,21 @@ impl LumenApp {
             }
         }
     }
+}
+
+/// Put a layer style's result on its own layer next to the active one.
+fn place_effect(doc: &mut Document, nl: &lumen_plugins::NewLayer, params: &Map<String, Value>, px: &[u8]) -> Result<(), String> {
+    let source = doc.state.active_layer().map(|l| l.name.clone()).unwrap_or_default();
+    let name = nl.name.replace("{layer}", &source);
+    let blend_name = match nl.blend.strip_prefix("param:") {
+        Some(pid) => {
+            let i = params.get(pid).and_then(|v| v.as_u64()).unwrap_or(0) as usize;
+            nl.blends.get(i).cloned().unwrap_or_default()
+        }
+        None => nl.blend.clone(),
+    };
+    let blend = lumen_core::BlendMode::from_label(&blend_name).unwrap_or_default();
+    doc.add_effect_layer(&name, blend, nl.above, px).map_err(|e| e.to_string())
 }
 
 fn copy_same(buf: &mut [u8], px: &[u8]) {
@@ -725,6 +839,29 @@ impl eframe::App for LumenApp {
         if let Some(a) = self.web.window(ctx, &self.theme.clone()) {
             self.web_action(a);
         }
+        {
+            let theme = self.theme.clone();
+            let lumen_image = || -> Option<(String, image::RgbaImage)> {
+                let v = self.views.get(self.active)?;
+                let st = &v.doc.state;
+                let px = lumen_core::composite::flatten(st);
+                let title = v.title();
+                let title = title.trim_matches(|c: char| c == '*' || c == '•' || c.is_whitespace());
+                let name = match title.rsplit_once('.') {
+                    Some((a, ext)) if ext.len() <= 4 && !ext.contains(' ') => a.to_string(),
+                    _ => title.to_string(),
+                };
+                image::RgbaImage::from_raw(st.w as u32, st.h as u32, px).map(|img| (name, img))
+            };
+            let host = crate::media::Host { theme: &theme, lumen_image: &lumen_image };
+            let (acts, msgs, _) = self.media.windows(ctx, &host);
+            for a in acts {
+                self.web_action(a);
+            }
+            for m in msgs {
+                self.toast(m);
+            }
+        }
         self.update.window(ctx, &self.theme.clone(), &mut self.settings);
         if self.update.quit_for_install {
             self.update.quit_for_install = false;
@@ -770,6 +907,10 @@ impl LumenApp {
     }
 
     fn handle_drops(&mut self, ctx: &Context) {
+        // files dropped on a tool window (Optimiser, Converter…) are for it
+        if self.media.pointer_over(ctx) {
+            return;
+        }
         let dropped: Vec<PathBuf> = ctx.input(|i| i.raw.dropped_files.iter().filter_map(|f| f.path.clone()).collect());
         for p in dropped {
             if p.extension().is_some_and(|e| e.eq_ignore_ascii_case(theme::FILE_EXT)) {
@@ -817,6 +958,34 @@ impl LumenApp {
         if std::env::var("LUMEN_DEBUG_KEYS").is_ok() { ctx.input(|i| for e in &i.events { if let egui::Event::Key { key, pressed: true, modifiers, .. } = e { eprintln!("key {key:?} {modifiers:?} typing={typing}"); } }); }
         self.space_held = !typing && ctx.input(|i| i.key_down(Key::Space));
         let mut fired = Vec::new();
+        // plugin shortcuts (they never take one of Lumen's own, except Ctrl+U for a fuller Hue/Saturation)
+        let mut plugin_fired = None;
+        if !typing && !self.views.is_empty() {
+            let core = actions::shortcuts();
+            let mut list: Vec<(String, String, egui::KeyboardShortcut)> = Vec::new();
+            for p in &self.plugins.reg().plugins {
+                for c in &p.package.manifest.commands {
+                    if let Some(sc) = actions::parse_shortcut(&c.shortcut) {
+                        if core.iter().any(|(a, k)| *k == sc && *a != Act::HueSat) {
+                            continue;
+                        }
+                        list.push((p.package.manifest.id.clone(), c.id.clone(), sc));
+                    }
+                }
+            }
+            list.sort_by_key(|(_, _, s)| std::cmp::Reverse(s.modifiers.alt as u8 + s.modifiers.shift as u8 + (s.modifiers.command || s.modifiers.ctrl) as u8));
+            ctx.input_mut(|i| {
+                for (pid, cid, sc) in list {
+                    if i.consume_shortcut(&sc) {
+                        plugin_fired = Some((pid, cid));
+                        break;
+                    }
+                }
+            });
+        }
+        if let Some((pid, cid)) = plugin_fired {
+            self.run_plugin(ctx, &pid, &cid, None);
+        }
         ctx.input_mut(|i| {
             for (act, sc) in actions::shortcuts() {
                 if actions::is_plain(&sc) && (typing || !i.modifiers.is_none()) {

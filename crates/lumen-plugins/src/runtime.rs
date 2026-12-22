@@ -82,6 +82,10 @@ impl Progress {
     pub fn is_cancelled(&self) -> bool {
         self.cancel.load(Ordering::Relaxed)
     }
+    /// Set how far along the work is, 0..=1 (for work done outside the sandbox).
+    pub fn set(&self, f: f32) {
+        self.done.store((f.clamp(0.0, 1.0) * 10000.0) as u32, Ordering::Relaxed);
+    }
     pub fn fraction(&self) -> f32 {
         self.done.load(Ordering::Relaxed) as f32 / 10000.0
     }
@@ -98,7 +102,7 @@ struct HostState {
 }
 
 /// Largest answer a plugin call may give.
-pub const MAX_REPLY: usize = 16 * 1024 * 1024;
+pub const MAX_REPLY: usize = 1024 * 1024 * 1024;
 
 fn read_str(caller: &mut Caller<'_, HostState>, ptr: i32, len: i32) -> String {
     let len = (len.max(0) as usize).min(4096);

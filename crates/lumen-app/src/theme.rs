@@ -144,6 +144,18 @@ pub fn complete(colors: &BTreeMap<String, String>) -> BTreeMap<String, String> {
 type Spec = (&'static str, &'static str, &'static str, Option<(&'static str, &'static str, &'static str)>, &'static [(&'static str, &'static str)]);
 
 const PRESETS: &[Spec] = &[
+    ("xbox-dark", "Xbox Dark", "Lumen's look: deep charcoal with Xbox green, easy on the eyes.", Some(("#1c1c1c", "#f2f2f2", "#107c10")),
+     &[("window", "#1c1c1c"), ("header", "#141414"), ("pasteboard", "#0d0d0d"), ("border", "#0b0b0b"), ("separator", "#2c2c2c"),
+       ("input", "#262626"), ("input_border", "#333333"), ("button", "#2d2d2d"), ("button_hover", "#3a3a3a"), ("hover", "#262626"),
+       ("pressed", "#202020"), ("scrollbar", "#3a3a3a"), ("slider", "#e8e8e8"), ("selection", "#1d3a1d"), ("alt_row", "#232323"),
+       ("tooltip", "#2b2b2b"), ("text", "#f2f2f2"), ("text_dim", "#a3a3a3"), ("text_strong", "#ffffff"), ("text_disabled", "#5f5f5f"),
+       ("icon", "#e6e6e6"), ("accent", "#107c10"), ("accent_hover", "#1a961a"), ("accent_text", "#ffffff")]),
+    ("xbox-light", "Xbox Light", "Clean and bright: soft grey, white cards and Xbox green.", Some(("#f3f3f3", "#1a1a1a", "#107c10")),
+     &[("window", "#f3f3f3"), ("header", "#ffffff"), ("pasteboard", "#e2e2e2"), ("border", "#d8d8d8"), ("separator", "#e1e1e1"),
+       ("input", "#ffffff"), ("input_border", "#d0d0d0"), ("button", "#ffffff"), ("button_hover", "#f0f0f0"), ("hover", "#e9e9e9"),
+       ("pressed", "#e0e0e0"), ("scrollbar", "#c4c4c4"), ("slider", "#3a3a3a"), ("selection", "#d6ecd6"), ("alt_row", "#fafafa"),
+       ("tooltip", "#ffffff"), ("text", "#1a1a1a"), ("text_dim", "#616161"), ("text_strong", "#000000"), ("text_disabled", "#a6a6a6"),
+       ("icon", "#2b2b2b"), ("accent", "#107c10"), ("accent_hover", "#0e6b0e"), ("accent_text", "#ffffff")]),
     ("lumen-dark", "Lumen Dark", "The classic dark grey workspace.", None, &[]),
     ("graphite", "Graphite", "A softer, medium-dark grey.", Some(("#535353", "#e3e3e3", "#2680eb")),
      &[("pasteboard", "#282828"), ("header", "#454545"), ("border", "#2b2b2b"), ("input", "#454545")]),
@@ -265,8 +277,72 @@ impl Theme {
         w.open.bg_fill = c("hover");
         w.open.weak_bg_fill = c("hover");
         w.open.fg_stroke = Stroke::new(1.0_f32, c("text_strong"));
+        // the modern look: soft rounded corners, no hard outlines on buttons, gentle shadows
+        let r = egui::CornerRadius::same(6);
+        for s in [&mut w.noninteractive, &mut w.inactive, &mut w.hovered, &mut w.active, &mut w.open] {
+            s.corner_radius = r;
+        }
+        w.inactive.bg_stroke = Stroke::new(1.0_f32, if self.dark() { c("button") } else { c("input_border") });
+        w.hovered.bg_stroke = Stroke::new(1.0_f32, c("accent"));
+        w.hovered.expansion = 0.0;
+        w.active.expansion = 0.0;
+        v.window_corner_radius = egui::CornerRadius::same(12);
+        v.menu_corner_radius = egui::CornerRadius::same(10);
+        let shadow = if self.dark() { Color32::from_black_alpha(140) } else { Color32::from_black_alpha(40) };
+        v.window_shadow = egui::Shadow { offset: [0, 10], blur: 32, spread: 0, color: shadow };
+        v.popup_shadow = egui::Shadow { offset: [0, 6], blur: 18, spread: 0, color: shadow };
+        v.window_stroke = Stroke::new(1.0_f32, if self.dark() { c("separator") } else { c("border") });
+        v.window_fill = if self.dark() { mix_c(c("window"), Color32::WHITE, 0.03) } else { c("header") };
+        v.slider_trailing_fill = true;
+        v.handle_shape = egui::style::HandleShape::Circle;
+        v.indent_has_left_vline = false;
+        v.selection.stroke = Stroke::new(1.0_f32, c("accent_text"));
         v
     }
+
+    /// Spacing and sizes for the modern look (applied with the visuals).
+    pub fn apply_style(&self, ctx: &egui::Context) {
+        ctx.set_visuals(self.visuals());
+        ctx.style_mut(|s| {
+            s.spacing.item_spacing = egui::vec2(8.0, 6.0);
+            s.spacing.button_padding = egui::vec2(12.0, 5.0);
+            s.spacing.interact_size.y = 26.0;
+            s.spacing.slider_width = 150.0;
+            s.spacing.slider_rail_height = 4.0;
+            s.spacing.menu_margin = egui::Margin::same(8);
+            s.spacing.window_margin = egui::Margin::same(14);
+            s.spacing.combo_height = 320.0;
+            s.spacing.scroll = egui::style::ScrollStyle::thin();
+            use egui::{FontFamily, FontId, TextStyle};
+            s.text_styles = [
+                (TextStyle::Small, FontId::new(11.5, FontFamily::Proportional)),
+                (TextStyle::Body, FontId::new(14.0, FontFamily::Proportional)),
+                (TextStyle::Button, FontId::new(14.0, FontFamily::Proportional)),
+                (TextStyle::Heading, FontId::new(20.0, FontFamily::Proportional)),
+                (TextStyle::Monospace, FontId::new(13.0, FontFamily::Monospace)),
+            ].into();
+        });
+    }
+}
+
+fn mix_c(a: Color32, b: Color32, t: f32) -> Color32 {
+    let m = |x: u8, y: u8| (x as f32 + (y as f32 - x as f32) * t).round() as u8;
+    Color32::from_rgb(m(a.r(), b.r()), m(a.g(), b.g()), m(a.b(), b.b()))
+}
+
+/// Segoe UI Variable / Segoe UI on Windows (the Xbox app's font), loaded from Windows itself.
+pub fn install_fonts(ctx: &egui::Context) {
+    let candidates = [
+        r"C:\Windows\Fonts\SegUIVar.ttf",
+        r"C:\Windows\Fonts\segoeui.ttf",
+    ];
+    let Some(bytes) = candidates.iter().find_map(|p| std::fs::read(p).ok()) else { return };
+    let mut fonts = egui::FontDefinitions::default();
+    fonts.font_data.insert("segoe".into(), std::sync::Arc::new(egui::FontData::from_owned(bytes)));
+    if let Some(f) = fonts.families.get_mut(&egui::FontFamily::Proportional) {
+        f.insert(0, "segoe".into());
+    }
+    ctx.set_fonts(fonts);
 }
 
 pub fn clean_id(s: &str) -> Option<String> {
@@ -337,12 +413,12 @@ mod tests {
     #[test]
     fn presets_are_complete_and_readable() {
         let p = Theme::presets();
-        assert_eq!(p.len(), 13);
+        assert_eq!(p.len(), 15);
         for t in &p {
             assert_eq!(t.colors.len(), KEYS.len(), "{}", t.name);
             assert!(contrast(&t.colors["window"], &t.colors["text"]) > 4.5, "{} text contrast", t.name);
         }
-        assert!(p[0].dark() && !p[3].dark());
+        assert!(p[0].dark() && !p[1].dark() && !p[5].dark());
     }
 
     #[test]
@@ -350,7 +426,7 @@ mod tests {
         let dir = std::env::temp_dir().join(format!("lumen-theme-{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
         let f = dir.join("x.lumentheme");
-        let mut t = Theme::presets()[4].clone();
+        let mut t = Theme::presets()[6].clone();
         t.colors.remove("hover");
         t.colors.insert("accent".into(), "not a colour".into());
         t.save(&f).unwrap();

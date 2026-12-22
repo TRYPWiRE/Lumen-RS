@@ -44,6 +44,8 @@ pub struct Settings {
     pub new_height: i32,
     pub new_background: usize,
     pub skipped_update: String,
+    /// The 1.0 redesign was shown (users still on the old default move to Xbox Dark once).
+    pub redesign_seen: bool,
 }
 
 pub fn default_swatches() -> Vec<[u8; 4]> {
@@ -60,7 +62,7 @@ pub fn default_swatches() -> Vec<[u8; 4]> {
 impl Default for Settings {
     fn default() -> Self {
         Settings {
-            theme: "lumen-dark".into(),
+            theme: "xbox-dark".into(),
             recent: Vec::new(),
             check_updates: true,
             auto_update_plugins: true,
@@ -85,6 +87,7 @@ impl Default for Settings {
             new_height: 1080,
             new_background: 0,
             skipped_update: String::new(),
+            redesign_seen: false,
         }
     }
 }

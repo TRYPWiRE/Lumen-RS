@@ -354,7 +354,7 @@ pub fn show(app: &mut LumenApp, ctx: &Context) {
                     colors: crate::theme::complete(&crate::theme::generate(base, text, accent)),
                 };
                 if changed {
-                    ui.ctx().set_visuals(preview.visuals());
+                    preview.apply_style(ui.ctx());
                 }
                 let (ok, cancel) = buttons(app, ui, "Save Theme");
                 if ok {
@@ -368,7 +368,7 @@ pub fn show(app: &mut LumenApp, ctx: &Context) {
                     }
                 }
                 if cancel {
-                    ui.ctx().set_visuals(app.theme.visuals());
+                    app.theme.apply_style(ui.ctx());
                     close = true;
                 }
             });

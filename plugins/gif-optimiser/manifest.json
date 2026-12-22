@@ -1,0 +1,24 @@
+{
+  "id": "gif-optimiser",
+  "name": "GIF Optimiser",
+  "version": "1.0.0",
+  "author": "Lumen",
+  "description": "Shrink a GIF in its own window: a Compression slider, one-click Discord Emoji / Sticker presets and 1-500 MB target sizes, a before/after preview, and output sizes. The timing is always kept.",
+  "min_app": "1.0.0-beta.7",
+  "abi": 1,
+  "category": "Tools",
+  "extra_memory_mb": 1536,
+  "permissions": [
+    "files"
+  ],
+  "panel": "optimiser",
+  "commands": [
+    {
+      "id": "open",
+      "name": "GIF Optimiser…",
+      "menu": "Plugins",
+      "description": "Shrink a GIF in its own window.",
+      "params": []
+    }
+  ]
+}

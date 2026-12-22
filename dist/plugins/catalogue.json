@@ -1,7 +1,58 @@
 {
   "format": 1,
-  "published": 1797734314,
+  "published": 1797952837,
   "plugins": [
+    {
+      "id": "adjustments",
+      "name": "Adjustments Pro",
+      "version": "1.0.0",
+      "author": "Lumen",
+      "description": "Photoshop's core adjustments: Levels, Curves, Exposure, Vibrance, Hue/Saturation, Color Balance, Black & White, Photo Filter, Gradient Map, Shadows/Highlights, Equalize, plus Auto Tone, Auto Contrast and Auto Color.",
+      "min_app": "1.0.0-beta.7",
+      "size": 194624,
+      "sha256": "99eea4948f43b323bbca632fb23e662aeca4b8fb46385aef85ac9e1f63ffd02f",
+      "url": "https://raw.githubusercontent.com/TRYPWiRE/Lumen-RS/main/dist/plugins/adjustments-1.0.0.lumenplugin",
+      "preview_url": "https://raw.githubusercontent.com/TRYPWiRE/Lumen-RS/main/dist/plugins/previews/adjustments.gif",
+      "preview_sha256": "16e3daeb0bffcfcca50e2dbf838ada240d78e1c494529bd7597cf97a308abf59",
+      "features": [
+        "Levels",
+        "Curves",
+        "Exposure",
+        "Vibrance",
+        "Hue/Saturation",
+        "Color Balance",
+        "Black & White",
+        "Photo Filter",
+        "Gradient Map",
+        "Shadows/Highlights",
+        "Equalize",
+        "Auto Tone",
+        "Auto Contrast",
+        "Auto Color"
+      ],
+      "category": "Adjustments"
+    },
+    {
+      "id": "background-remover",
+      "name": "Background Remover",
+      "version": "1.0.0",
+      "author": "Lumen",
+      "description": "Cut subjects out of their background in their own window: AI subject detection (U²-Net, three models to choose from), Keep/Erase brushes and edge hardness and shrink. Save a see-through PNG, open it in Lumen or add it as a layer.",
+      "min_app": "1.0.0-beta.7",
+      "size": 870185,
+      "sha256": "1d201358af8333d3e64a19152d6499d7690f16eb70161a23a509cf77205a08a1",
+      "url": "https://raw.githubusercontent.com/TRYPWiRE/Lumen-RS/main/dist/plugins/background-remover-1.0.0.lumenplugin",
+      "preview_url": "https://raw.githubusercontent.com/TRYPWiRE/Lumen-RS/main/dist/plugins/previews/background-remover.gif",
+      "preview_sha256": "f80c491fcdf2c8396625f931c8bc9df1c6f4b6d8efc5ded915dae63741ea227c",
+      "features": [
+        "Background Remover"
+      ],
+      "category": "AI",
+      "permissions": [
+        "files",
+        "models"
+      ]
+    },
     {
       "id": "basic-filters",
       "name": "Basic Filters",
@@ -9,8 +60,8 @@
       "author": "Lumen",
       "description": "Gaussian & Box Blur, Sharpen, Unsharp Mask, Add Noise and Mosaic filters, plus Brightness/Contrast, Posterize and Threshold adjustments.",
       "min_app": "1.0.0-beta.1",
-      "size": 232951,
-      "sha256": "b168a45e0ab1f85cc2cd574149e79ac7975828d5863b1b72f208461b006ad244",
+      "size": 232954,
+      "sha256": "10752f1e64ab81335ae202624675445c73a3aa6c99c24ae5892d899c25859372",
       "url": "https://raw.githubusercontent.com/TRYPWiRE/Lumen-RS/main/dist/plugins/basic-filters-1.0.0.lumenplugin",
       "preview_url": "https://raw.githubusercontent.com/TRYPWiRE/Lumen-RS/main/dist/plugins/previews/basic-filters.gif",
       "preview_sha256": "edc8097bcf14449a464eacf5bae7d1cf6145139fc5643f5a1edb77e0b3b83e34",
@@ -27,6 +78,213 @@
         "Threshold"
       ],
       "category": "Filters"
+    },
+    {
+      "id": "batch-converter",
+      "name": "Batch Converter",
+      "version": "1.0.0",
+      "author": "Lumen",
+      "description": "Convert and resize up to 50 pictures at once: PNG, JPEG, WebP, GIF, BMP, TIFF and ICO from PNG, JPEG, GIF, WebP, BMP, TIFF, ICO and PSD. Animations stay animated as GIF or WebP. Never overwrites a file.",
+      "min_app": "1.0.0-beta.7",
+      "size": 841019,
+      "sha256": "08a83449e6a8967f3ad986892313dd0751bdf97e83248686e9f504f001c5f681",
+      "url": "https://raw.githubusercontent.com/TRYPWiRE/Lumen-RS/main/dist/plugins/batch-converter-1.0.0.lumenplugin",
+      "preview_url": "https://raw.githubusercontent.com/TRYPWiRE/Lumen-RS/main/dist/plugins/previews/batch-converter.gif",
+      "preview_sha256": "a88602f3c65ede6aadf2b7d8d54c3db3ce8a8c77d26aa293b6f0a1c1bee3b624",
+      "features": [
+        "Batch Converter"
+      ],
+      "category": "Tools",
+      "permissions": [
+        "files"
+      ]
+    },
+    {
+      "id": "creative-filters",
+      "name": "Creative Filters",
+      "version": "1.0.0",
+      "author": "Lumen",
+      "description": "Photoshop's creative filter menu: Motion & Radial Blur, Twirl, Pinch, Spherize, Ripple, Wave, Polar Coordinates, Median, Dust & Scratches, Color Halftone, Crystallize, Clouds, Vignette, Emboss, Find Edges, Oil Paint, Solarize, Diffuse, High Pass, Minimum/Maximum and Offset.",
+      "min_app": "1.0.0-beta.7",
+      "size": 545494,
+      "sha256": "4b5191990d2a16a074a7a45f0e3cedb73feebca437e2166e6a89b72579aec45e",
+      "url": "https://raw.githubusercontent.com/TRYPWiRE/Lumen-RS/main/dist/plugins/creative-filters-1.0.0.lumenplugin",
+      "preview_url": "https://raw.githubusercontent.com/TRYPWiRE/Lumen-RS/main/dist/plugins/previews/creative-filters.gif",
+      "preview_sha256": "8703fd3ba5a06c719c8a936cf3ed113505b1f363a1ddc3d4b06da39da4cf9cc1",
+      "features": [
+        "Motion Blur",
+        "Radial Blur",
+        "Pinch",
+        "Polar Coordinates",
+        "Ripple",
+        "Spherize",
+        "Twirl",
+        "Wave",
+        "Dust & Scratches",
+        "Median",
+        "Color Halftone",
+        "Crystallize",
+        "Clouds",
+        "Difference Clouds",
+        "Vignette",
+        "Diffuse",
+        "Emboss",
+        "Find Edges",
+        "Oil Paint",
+        "Solarize",
+        "High Pass",
+        "Maximum",
+        "Minimum",
+        "Offset"
+      ],
+      "category": "Filters"
+    },
+    {
+      "id": "gif-optimiser",
+      "name": "GIF Optimiser",
+      "version": "1.0.0",
+      "author": "Lumen",
+      "description": "Shrink a GIF in its own window: a Compression slider, one-click Discord Emoji / Sticker presets and 1-500 MB target sizes, a before/after preview, and output sizes. The timing is always kept.",
+      "min_app": "1.0.0-beta.7",
+      "size": 863412,
+      "sha256": "e48e1d6c6e29c1b19700ff24db58c24ab15af0cc7ad8008793b21bcd4a8f32d6",
+      "url": "https://raw.githubusercontent.com/TRYPWiRE/Lumen-RS/main/dist/plugins/gif-optimiser-1.0.0.lumenplugin",
+      "preview_url": "https://raw.githubusercontent.com/TRYPWiRE/Lumen-RS/main/dist/plugins/previews/gif-optimiser.gif",
+      "preview_sha256": "e359135eb1f29ba332478fbfafaf3fc85b46e40c68d260f7cf1e8d02ea21cdb0",
+      "features": [
+        "GIF Optimiser"
+      ],
+      "category": "Tools",
+      "permissions": [
+        "files"
+      ]
+    },
+    {
+      "id": "image-optimiser",
+      "name": "Image Optimiser",
+      "version": "1.0.0",
+      "author": "Lumen",
+      "description": "Shrink a still image in its own window: a Compression slider, Discord Emoji / Sticker presets, 1-500 MB target sizes and social-media sizes, with a before/after preview. Works on files or the picture open in Lumen.",
+      "min_app": "1.0.0-beta.7",
+      "size": 872511,
+      "sha256": "f2692f2e6d58786c595e32373b98ab4fe56dd0c9bc2933ac90db03cfaa5d7c8f",
+      "url": "https://raw.githubusercontent.com/TRYPWiRE/Lumen-RS/main/dist/plugins/image-optimiser-1.0.0.lumenplugin",
+      "preview_url": "https://raw.githubusercontent.com/TRYPWiRE/Lumen-RS/main/dist/plugins/previews/image-optimiser.gif",
+      "preview_sha256": "222fff222df8294b916f448e4d7029ee16fcbd31d7c7a023b2e0437856730ba1",
+      "features": [
+        "Image Optimiser"
+      ],
+      "category": "Tools",
+      "permissions": [
+        "files"
+      ]
+    },
+    {
+      "id": "layer-effects",
+      "name": "Layer Effects",
+      "version": "1.0.0",
+      "author": "Lumen",
+      "description": "Photoshop-style layer styles — Drop Shadow, Outer Glow, Inner Shadow, Inner Glow, Stroke, Color Overlay, Gradient Overlay and Bevel & Emboss — each created on its own layer with a live preview (Layer ▸ Layer Style).",
+      "min_app": "1.0.0-beta.7",
+      "size": 154814,
+      "sha256": "84e4e18a55cab2641f8895ade82bcee800100d9b829d91d6196e9d3f0b9da598",
+      "url": "https://raw.githubusercontent.com/TRYPWiRE/Lumen-RS/main/dist/plugins/layer-effects-1.0.0.lumenplugin",
+      "preview_url": "https://raw.githubusercontent.com/TRYPWiRE/Lumen-RS/main/dist/plugins/previews/layer-effects.gif",
+      "preview_sha256": "509687a2389b0025282640f925153d2f6b32bfcc8da756e5bc02d733b6823e8b",
+      "features": [
+        "Drop Shadow",
+        "Outer Glow",
+        "Inner Shadow",
+        "Inner Glow",
+        "Stroke",
+        "Color Overlay",
+        "Gradient Overlay",
+        "Bevel & Emboss"
+      ],
+      "category": "Layers"
+    },
+    {
+      "id": "overlay-studio",
+      "name": "Overlay Studio",
+      "version": "1.0.0",
+      "author": "Lumen",
+      "description": "Place one picture over another in its own window - animated GIFs and WebPs keep moving. Drag or snap the forefront to 9 positions, scale it, fade it, and save a GIF, WebP or PNG.",
+      "min_app": "1.0.0-beta.7",
+      "size": 842271,
+      "sha256": "f97818a84b401f483a345da94691901b591244764505de28a4a3dc40d43fbc29",
+      "url": "https://raw.githubusercontent.com/TRYPWiRE/Lumen-RS/main/dist/plugins/overlay-studio-1.0.0.lumenplugin",
+      "preview_url": "https://raw.githubusercontent.com/TRYPWiRE/Lumen-RS/main/dist/plugins/previews/overlay-studio.gif",
+      "preview_sha256": "5506137c959b745ab55e8d86eafec8b5ff88818ea04f2ec66d18e98451c54b4d",
+      "features": [
+        "Overlay Studio"
+      ],
+      "category": "Tools",
+      "permissions": [
+        "files"
+      ]
+    },
+    {
+      "id": "video-to-gif",
+      "name": "Video to GIF",
+      "version": "1.0.0",
+      "author": "Lumen",
+      "description": "Turn a clip from a video (MP4, MOV, M4V, WebM, MKV - H.264, HEVC, VP8, VP9 or AV1) into a GIF or animated WebP in its own window: pick the start, length, frame rate and width, preview the real result and its size, then save it.",
+      "min_app": "1.0.0-beta.7",
+      "size": 850098,
+      "sha256": "fe4a5fef4ae0b1e4bf72a7e12c3ae1dc2b26ebec095c3cea1e8fbdb200d3e702",
+      "url": "https://raw.githubusercontent.com/TRYPWiRE/Lumen-RS/main/dist/plugins/video-to-gif-1.0.0.lumenplugin",
+      "preview_url": "https://raw.githubusercontent.com/TRYPWiRE/Lumen-RS/main/dist/plugins/previews/video-to-gif.gif",
+      "preview_sha256": "d8598dfbc5b849dc4203e0a350471b8b119d6035e0f1ee5edff512c42f10d21c",
+      "features": [
+        "Video to GIF"
+      ],
+      "category": "Tools",
+      "permissions": [
+        "files",
+        "video"
+      ]
+    },
+    {
+      "id": "video-to-image",
+      "name": "Video to Image",
+      "version": "1.0.0",
+      "author": "Lumen",
+      "description": "Step through a video frame by frame in its own window, then save the exact frame as PNG or JPEG, copy it, or open it in Lumen. Reads MP4, MOV, M4V, WebM and MKV (H.264, HEVC, VP8, VP9, AV1).",
+      "min_app": "1.0.0-beta.7",
+      "size": 869562,
+      "sha256": "b3f3e9173b8e3e3ca7324679e5463736492b0cac9b3cbd0f2409f01bda15ea6d",
+      "url": "https://raw.githubusercontent.com/TRYPWiRE/Lumen-RS/main/dist/plugins/video-to-image-1.0.0.lumenplugin",
+      "preview_url": "https://raw.githubusercontent.com/TRYPWiRE/Lumen-RS/main/dist/plugins/previews/video-to-image.gif",
+      "preview_sha256": "af3e6b96f88e99f07a20ad74c1860bc245c3f1b740f824ee6f33f86380afa733",
+      "features": [
+        "Video to Image"
+      ],
+      "category": "Tools",
+      "permissions": [
+        "files",
+        "video"
+      ]
+    },
+    {
+      "id": "watermark-remover",
+      "name": "Watermark Remover",
+      "version": "1.0.0",
+      "author": "Lumen",
+      "description": "Remove watermarks in their own window. The AI finds text watermarks for you (paint over logos it misses), then choose Fast (instant fill) or Effective (the LaMa AI rebuilds the detail behind it). Save the clean picture or open it in Lumen.",
+      "min_app": "1.0.0-beta.7",
+      "size": 838407,
+      "sha256": "e99d2f4aa489b7baf051cfe1abb5c4caf84f27ffa42a9e180e773568e31a6a85",
+      "url": "https://raw.githubusercontent.com/TRYPWiRE/Lumen-RS/main/dist/plugins/watermark-remover-1.0.0.lumenplugin",
+      "preview_url": "https://raw.githubusercontent.com/TRYPWiRE/Lumen-RS/main/dist/plugins/previews/watermark-remover.gif",
+      "preview_sha256": "6f18b67f8f19517caea096b0516101e418af755ea3b6e98463c5835415d99045",
+      "features": [
+        "Watermark Remover"
+      ],
+      "category": "AI",
+      "permissions": [
+        "files",
+        "models"
+      ]
     },
     {
       "id": "web-images",
@@ -46,6 +304,46 @@
       "category": "Tools",
       "permissions": [
         "browser"
+      ]
+    },
+    {
+      "id": "webp-flipbook",
+      "name": "WebP Flipbook",
+      "version": "1.0.0",
+      "author": "Lumen",
+      "description": "Turn animated WebPs and flipbook / sprite-sheet pictures into animated GIFs, with automatic grid detection, a grid overlay, an animated preview and PNG frame export.",
+      "min_app": "1.0.0-beta.7",
+      "size": 860019,
+      "sha256": "1cfe97ace7b933763e6a3197e624580d13dcfd589fabd2846bc02bb78cb2abcf",
+      "url": "https://raw.githubusercontent.com/TRYPWiRE/Lumen-RS/main/dist/plugins/webp-flipbook-1.0.0.lumenplugin",
+      "preview_url": "https://raw.githubusercontent.com/TRYPWiRE/Lumen-RS/main/dist/plugins/previews/webp-flipbook.gif",
+      "preview_sha256": "354b5c90d7f60448106d7cf0734bd101db54073c1feb687f42de78f1699cb85d",
+      "features": [
+        "WebP Flipbook"
+      ],
+      "category": "Tools",
+      "permissions": [
+        "files"
+      ]
+    },
+    {
+      "id": "webp-to-gif",
+      "name": "WebP to GIF",
+      "version": "1.0.0",
+      "author": "Lumen",
+      "description": "Batch-convert WebP files (animated or still) to GIF, with Quality, Frames and Width controls and a live preview of every result.",
+      "min_app": "1.0.0-beta.7",
+      "size": 843770,
+      "sha256": "02e6c8d5696bb388159cd52e187219c4843924360d9b6bfb3fb49ec67f6ec532",
+      "url": "https://raw.githubusercontent.com/TRYPWiRE/Lumen-RS/main/dist/plugins/webp-to-gif-1.0.0.lumenplugin",
+      "preview_url": "https://raw.githubusercontent.com/TRYPWiRE/Lumen-RS/main/dist/plugins/previews/webp-to-gif.gif",
+      "preview_sha256": "95c67c4be1be32e36e76a9cce73464d47ce65a1d746f991a755d5954cfb53e92",
+      "features": [
+        "WebP to GIF"
+      ],
+      "category": "Tools",
+      "permissions": [
+        "files"
       ]
     }
   ]

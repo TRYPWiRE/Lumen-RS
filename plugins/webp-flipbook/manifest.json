@@ -1,0 +1,24 @@
+{
+  "id": "webp-flipbook",
+  "name": "WebP Flipbook",
+  "version": "1.0.0",
+  "author": "Lumen",
+  "description": "Turn animated WebPs and flipbook / sprite-sheet pictures into animated GIFs, with automatic grid detection, a grid overlay, an animated preview and PNG frame export.",
+  "min_app": "1.0.0-beta.7",
+  "abi": 1,
+  "category": "Tools",
+  "extra_memory_mb": 1536,
+  "permissions": [
+    "files"
+  ],
+  "panel": "flipbook",
+  "commands": [
+    {
+      "id": "open",
+      "name": "WebP Flipbook…",
+      "menu": "Plugins",
+      "description": "Turn animated WebPs and flipbook / sprite-sheet pictures into animated GIFs, with automatic grid detection, a grid overlay, an animated preview and PNG frame export.",
+      "params": []
+    }
+  ]
+}

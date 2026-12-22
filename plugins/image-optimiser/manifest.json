@@ -1,0 +1,24 @@
+{
+  "id": "image-optimiser",
+  "name": "Image Optimiser",
+  "version": "1.0.0",
+  "author": "Lumen",
+  "description": "Shrink a still image in its own window: a Compression slider, Discord Emoji / Sticker presets, 1-500 MB target sizes and social-media sizes, with a before/after preview. Works on files or the picture open in Lumen.",
+  "min_app": "1.0.0-beta.7",
+  "abi": 1,
+  "category": "Tools",
+  "extra_memory_mb": 512,
+  "permissions": [
+    "files"
+  ],
+  "panel": "optimiser",
+  "commands": [
+    {
+      "id": "open",
+      "name": "Image Optimiser…",
+      "menu": "Plugins",
+      "description": "Shrink a still image in its own window.",
+      "params": []
+    }
+  ]
+}

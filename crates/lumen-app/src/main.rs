@@ -10,6 +10,7 @@ mod web_images;
 mod dialogs;
 mod icons;
 mod jobs;
+mod media;
 mod menus;
 mod panels;
 mod plugins_ui;

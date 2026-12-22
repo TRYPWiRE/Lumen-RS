@@ -1,0 +1,24 @@
+{
+  "id": "webp-to-gif",
+  "name": "WebP to GIF",
+  "version": "1.0.0",
+  "author": "Lumen",
+  "description": "Batch-convert WebP files (animated or still) to GIF, with Quality, Frames and Width controls and a live preview of every result.",
+  "min_app": "1.0.0-beta.7",
+  "abi": 1,
+  "category": "Tools",
+  "extra_memory_mb": 1536,
+  "permissions": [
+    "files"
+  ],
+  "panel": "converter",
+  "commands": [
+    {
+      "id": "open",
+      "name": "WebP to GIF…",
+      "menu": "Plugins",
+      "description": "Batch-convert WebP files (animated or still) to GIF, with Quality, Frames and Width controls and a live preview of every result.",
+      "params": []
+    }
+  ]
+}

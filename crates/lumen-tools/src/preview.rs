@@ -126,21 +126,96 @@ fn frame(before: &[u8], after: &[u8], split: usize, caption: &str, step: &str) -
 }
 
 /// The whole animation for a plugin, as GIF bytes.
-pub fn make(run: RunFn, commands: &[(String, String, serde_json::Map<String, serde_json::Value>)]) -> Result<Vec<u8>, String> {
-    let before = sample();
-    let mut frames: Vec<(Vec<u8>, u16)> = Vec::new();
-    for (n, (id, name, params)) in commands.iter().enumerate() {
-        let mut after = before.clone();
-        run(id, params, &mut after, W as u32, PIC_H as u32).map_err(|e| format!("{name}: {e}"))?;
-        let step = format!("{} / {}", n + 1, commands.len());
-        let caption = name.trim_end_matches('…');
-        frames.push((frame(&before, &after, 0, caption, &step), 70));
-        for k in 1..=10 {
-            let split = W * k / 10;
-            frames.push((frame(&before, &after, split, caption, &step), if k == 10 { 120 } else { 5 }));
-        }
+/// One command to show: its settings, and for layer styles where its new layer goes (above?, blend mode).
+pub struct Demo {
+    pub id: String,
+    pub name: String,
+    pub params: serde_json::Map<String, serde_json::Value>,
+    pub layer: Option<(bool, String)>,
+}
+
+pub fn make(run: RunFn, commands: &[Demo]) -> Result<Vec<u8>, String> {
+    let plain = sample();
+    let badge = badge();
+    let mut frames = Vec::new();
+    for (n, d) in commands.iter().enumerate() {
+        let (before, after) = match &d.layer {
+            None => {
+                let mut after = plain.clone();
+                run(&d.id, &d.params, &mut after, W as u32, PIC_H as u32).map_err(|e| format!("{}: {e}", d.name))?;
+                (plain.clone(), after)
+            }
+            Some((above, blend)) => {
+                // a layer style: a badge layer over the landscape, then the style's own layer added to it
+                let mut effect = badge.clone();
+                run(&d.id, &d.params, &mut effect, W as u32, PIC_H as u32).map_err(|e| format!("{}: {e}", d.name))?;
+                let mode = lumen_core::BlendMode::from_label(blend).unwrap_or_default();
+                let normal = lumen_core::BlendMode::Normal;
+                let before = stack(&plain, &[(&badge, normal)]);
+                let after = if *above { stack(&plain, &[(&badge, normal), (&effect, mode)]) } else { stack(&plain, &[(&effect, mode), (&badge, normal)]) };
+                (before, after)
+            }
+        };
+        frames_for(&mut frames, &before, &after, &d.name, n, commands.len());
     }
     encode(&frames)
+}
+
+fn frames_for(frames: &mut Vec<(Vec<u8>, u16)>, before: &[u8], after: &[u8], name: &str, n: usize, total: usize) {
+    let step = format!("{} / {}", n + 1, total);
+    let caption = name.trim_end_matches('…');
+    frames.push((frame(before, after, 0, caption, &step), 70));
+    for k in 1..=10 {
+        let split = W * k / 10;
+        frames.push((frame(before, after, split, caption, &step), if k == 10 { 120 } else { 5 }));
+    }
+}
+
+/// A transparent layer with a rounded badge and a word on it, for layer-style previews.
+fn badge() -> Vec<u8> {
+    let mut px = vec![0u8; W * PIC_H * 4];
+    let (x0, y0, x1, y1, r) = (70.0f32, 50.0f32, 250.0f32, 124.0f32, 18.0f32);
+    for y in 0..PIC_H {
+        for x in 0..W {
+            let (fx, fy) = (x as f32 + 0.5, y as f32 + 0.5);
+            let dx = (x0 + r - fx).max(fx - (x1 - r)).max(0.0);
+            let dy = (y0 + r - fy).max(fy - (y1 - r)).max(0.0);
+            let a = (r - (dx * dx + dy * dy).sqrt() + 0.5).clamp(0.0, 1.0);
+            if a > 0.0 {
+                let t = (fy - y0) / (y1 - y0);
+                px[(y * W + x) * 4..(y * W + x) * 4 + 4].copy_from_slice(&[(250.0 - 40.0 * t) as u8, (190.0 - 60.0 * t) as u8, (60.0 + 30.0 * t) as u8, (a * 255.0) as u8]);
+            }
+        }
+    }
+    text(&mut px, W, "Lumen", 40.0, 108.0, 102.0, [255, 255, 255]);
+    px
+}
+
+/// Straight RGBA layers composited (premultiplied, with blend modes) over an opaque base.
+fn stack(base: &[u8], layers: &[(&Vec<u8>, lumen_core::BlendMode)]) -> Vec<u8> {
+    let pre = |px: &[u8]| -> Vec<u8> {
+        px.chunks_exact(4).flat_map(|q| {
+            let a = q[3] as u32;
+            [(q[0] as u32 * a / 255) as u8, (q[1] as u32 * a / 255) as u8, (q[2] as u32 * a / 255) as u8, q[3]]
+        }).collect()
+    };
+    let mut out = pre(base);
+    for (l, mode) in layers {
+        let src = pre(l);
+        for y in 0..PIC_H {
+            let r = y * W * 4..(y + 1) * W * 4;
+            lumen_core::blend::blend_span(*mode, &mut out[r.clone()], &src[r], 255, 0, y as i32, 1);
+        }
+    }
+    for q in out.chunks_exact_mut(4) {
+        let a = q[3] as u32;
+        if a > 0 && a < 255 {
+            for c in 0..3 {
+                q[c] = (q[c] as u32 * 255 / a).min(255) as u8;
+            }
+        }
+    }
+    out
 }
 
 /// GIF with one shared palette, and each frame stores only the rectangle that changed.
@@ -219,7 +294,7 @@ mod tests {
     #[test]
     fn preview_decodes_and_is_small() {
         let cmds: Vec<_> = ["gaussian-blur", "mosaic"].iter()
-            .map(|c| (c.to_string(), c.to_string(), serde_json::Map::new())).collect();
+            .map(|c| Demo { id: c.to_string(), name: c.to_string(), params: serde_json::Map::new(), layer: None }).collect();
         let gif_bytes = make(&crate::native_runner(basic_filters::run), &cmds).unwrap();
         assert!(gif_bytes.len() < 400_000, "{} bytes", gif_bytes.len());
         let mut opts = gif::DecodeOptions::new();

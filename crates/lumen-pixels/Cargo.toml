@@ -1,0 +1,10 @@
+[package]
+name = "lumen-pixels"
+description = "Pixel maths shared by Lumen's plugins: float buffers, blurs, sampling, min/max"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+authors.workspace = true
+publish = false
+
+[dependencies]

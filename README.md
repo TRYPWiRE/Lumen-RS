@@ -12,6 +12,8 @@ A free, fast, Photoshop-style image editor, rewritten in Rust.
 |---|---|
 | `crates/lumen-core` | The image engine: tiles, layers, 27 blend modes, selections, brushes, fill, gradients, shapes, text, transforms, and PSD/PNG/JPEG/WebP/GIF/BMP/TIFF/ICO files. |
 | `crates/lumen-app` | The Lumen program (egui): menus, tools, panels, dialogs, themes, the plugin catalogue and the updater. |
+| `crates/lumen-media` | Pictures and animations for the media plugins: reading, resizing, GIF/WebP/PNG writing, the optimisers, converters, Flipbook, Overlay and the AI picture steps. Pure Rust, so it runs in the plugin sandbox. |
+| `crates/lumen-pixels` | Pixel maths shared by the filter plugins (blurs, sampling, min/max). |
 | `crates/lumen-plugins` | The plugin host: signed packages, the signed catalogue, safe downloads, and the WebAssembly sandbox. |
 | `crates/lumen-plugin-sdk` | What a plugin is written against (`export_plugin!`). |
 | `crates/lumen-tools` | Developer tools: signing keys, packaging and signing plugins, preview animations, the catalogue, and releases. |
@@ -46,11 +48,31 @@ The version number is in the root `Cargo.toml` (`[workspace.package] version`).
 
 `publish.bat` creates the `TRYPWiRE/Lumen-RS` repo the first time. It's a separate repo from the Python Lumen, so the old app's updater doesn't pick up these releases by accident. After publishing, it opens the App Updates bot (`..\UpdatesBot\announce.py`, or the folder in the `UPDATESBOT_DIR` environment variable) so you can check the post before it goes to Discord.
 
+## Releasing an update (one click)
+
+1. Change `version` in `Cargo.toml` (under `[workspace.package]`) to a higher number.
+2. Double-click **`release.bat`**. It runs every test, builds and signs every plugin, builds the app and installer, signs the update info, publishes it all to GitHub and opens the App Updates bot. Installed copies offer the update the next time they start; new and updated plugins appear in **Plugins ▸ Plugins…** straight away.
+
+(`build.bat` and `publish.bat` still work on their own if you'd rather test the installer before publishing.)
+
+The AI tools download their engine (Microsoft's ONNX Runtime, from GitHub) and models the first time they're used, and every download is checked against a SHA-256 fingerprint built into Lumen before it's used.
+
 ## Plugins so far
 
 | Plugin | What it does |
 |---|---|
 | **Basic Filters** | Blur, Box Blur, Gaussian Blur, Sharpen, Unsharp Mask, Add Noise, Mosaic, Brightness/Contrast, Posterize, Threshold. |
+| **Creative Filters** | Motion & Radial Blur, Pinch, Polar Coordinates, Ripple, Spherize, Twirl, Wave, Dust & Scratches, Median, Color Halftone, Crystallize, Clouds, Difference Clouds, Vignette, Diffuse, Emboss, Find Edges, Oil Paint, Solarize, High Pass, Maximum, Minimum, Offset. |
+| **Adjustments Pro** | Levels (Ctrl+L), Curves with a real curve editor (Ctrl+M), Exposure, Vibrance, Hue/Saturation with Colorize (Ctrl+U), Color Balance (Ctrl+B), Black & White, Photo Filter, Gradient Map, Shadows/Highlights, Equalize, Auto Tone/Contrast/Color. |
+| **Layer Effects** | Drop Shadow, Outer Glow, Inner Shadow, Inner Glow, Stroke, Color Overlay, Gradient Overlay, Bevel & Emboss - each on its own layer with the right blend mode, with a live preview. |
+| **Image Optimiser** / **GIF Optimiser** | Shrink a picture or GIF: Compression slider, Discord Emoji/Sticker presets, 1-500 MB target sizes (it finds the gentlest setting that fits), output sizes, before/after preview. |
+| **Batch Converter** | Up to 50 files to PNG, JPEG, WebP (lossy or lossless), GIF, BMP, TIFF or ICO, resized if you like. Animations stay animated as GIF/WebP. Never overwrites. |
+| **WebP to GIF** | Batch WebP to GIF with Quality, Frames and Width, and a preview of every result. |
+| **WebP Flipbook** | Animated WebPs and sprite sheets to GIF: finds the grid, shows it, previews the animation, exports PNG frames. |
+| **Overlay Studio** | One picture over another (both can be animated): drag or snap to 9 places, scale, fade, save GIF/WebP/PNG. |
+| **Video to GIF** / **Video to Image** | MP4, MOV, M4V, WebM, MKV (H.264, HEVC, VP8, VP9, AV1): make a GIF/WebP from a clip, or save, copy or open the exact frame. Uses Windows' own video decoders when it can, pure Rust otherwise. |
+| **Background Remover** | AI cut-outs (U²-Net, 3 models), Keep/Erase brushes, edge hardness and shrink; save PNG, open or add as a layer. |
+| **Watermark Remover** | AI finds text watermarks (paint over logos), then Fast fill or Effective (LaMa AI). |
 | **Web Images** | Opens pages in a real **Microsoft Edge** window (or Chrome), using its own Lumen profile so your logins stay signed in. It collects every image on the page, including lazy-loaded images and full-size wiki files, and gets past bot checks such as Fandom's and Cloudflare's. You can then save the images with smart names ("Loaded 1", "In The End"), add them as layers, or open them. Before installing, Lumen asks permission for it to use the browser. |
 
 How Web Images gets past bot checks:

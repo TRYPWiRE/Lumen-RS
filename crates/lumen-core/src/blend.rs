@@ -51,6 +51,12 @@ impl BlendMode {
         MENU.iter().flatten().copied()
     }
 
+    /// By menu name ("Multiply", "Linear Dodge (Add)", …), ignoring case; also "Linear Dodge".
+    pub fn from_label(name: &str) -> Option<BlendMode> {
+        let n = name.trim().to_ascii_lowercase();
+        BlendMode::all().find(|b| b.label().to_ascii_lowercase() == n || b.label().to_ascii_lowercase().split(" (").next() == Some(n.as_str()))
+    }
+
     pub fn label(self) -> &'static str {
         match self {
             Normal => "Normal",

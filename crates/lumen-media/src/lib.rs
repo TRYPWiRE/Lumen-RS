@@ -11,6 +11,7 @@ use std::io::Cursor;
 pub mod gif_out;
 pub mod png_out;
 pub mod ai;
+pub mod inpaint;
 pub mod calls;
 pub mod tools;
 pub mod webp_out;

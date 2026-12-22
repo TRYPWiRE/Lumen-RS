@@ -175,7 +175,10 @@ pub fn call(plugin: &str, cmd: &str, input: &[u8], ctx: &Ctx) -> Result<Vec<u8>,
             if mask.dimensions() != img.dimensions() {
                 return Err("The mask is the wrong size.".into());
             }
-            let out = crate::ai::fill_fast(&img, &mask);
+            // grow the marks a touch (soft edges and shadows go too), then rebuild with real texture
+            let grow = ((img.width().min(img.height()) as f32 / 300.0).round() as u32).clamp(2, 5);
+            let mask = crate::ai::morph(&mask, grow, true);
+            let out = crate::inpaint::texture_fill(&img, &mask);
             let png = crate::encode_still(&out, "png", 0)?;
             Ok(pack(&json!({"ext": "png"}), &[&png]))
         }

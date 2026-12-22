@@ -1,9 +1,9 @@
 {
   "id": "watermark-remover",
   "name": "Watermark Remover",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "author": "Lumen",
-  "description": "Remove watermarks from pictures and short videos (up to 30 seconds) in their own window. The AI finds text watermarks for you (paint over logos it misses), then choose Fast (instant fill) or Effective (the LaMa AI rebuilds the detail behind it). Save the clean picture, or the clean video as an MP4 with its original sound.",
+  "description": "Remove watermarks from pictures and short videos (up to 30 seconds) in their own window. The AI finds text watermarks for you (paint over logos it misses), then choose Smart fill (rebuilds it from real texture, and in videos uses the real background from other frames as the camera moves) or Effective (the LaMa AI rebuilds the detail behind it). Save the clean picture, or the clean video as an MP4 with its original sound.",
   "min_app": "1.0.0-beta.7",
   "abi": 1,
   "category": "AI",

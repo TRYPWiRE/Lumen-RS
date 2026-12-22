@@ -11,6 +11,8 @@ pub mod ai_tool;
 pub mod video;
 pub mod video_reader;
 pub mod video_writer;
+pub mod mov_writer;
+pub mod video_cutout;
 
 use std::path::{Path, PathBuf};
 use std::sync::mpsc::{channel, Receiver};

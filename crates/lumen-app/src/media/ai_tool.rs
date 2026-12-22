@@ -12,10 +12,11 @@ use serde_json::json;
 
 use super::ai_runtime as rt;
 use super::video_reader::{Info, Reply, Request, VideoReader};
+use super::video_cutout::{self as vc, Format};
 use super::video_writer::{self as vw, Fill};
 use super::*;
 
-/// A short video being cleaned (Watermark Remover): the frame on show is `AiTool::image`.
+/// A short video (Watermark Remover: cleaned; Background Remover: cut out): the frame on show is `AiTool::image`.
 struct VideoSrc {
     path: PathBuf,
     reader: VideoReader,
@@ -31,13 +32,23 @@ pub enum Kind {
     Watermark,
 }
 
-const BG_MODELS: [&str; 3] = ["u2netp", "u2net", "u2net_human_seg"];
+const BG_MODELS: [&str; 5] = ["silueta", "isnet-general-use", "u2net_human_seg", "u2net", "u2netp"];
+
+/// Video save formats for the Background Remover, in the order they're offered.
+const CUT_FORMATS: [(&str, &str); 5] = [
+    ("MOV — transparent, with sound", "For video editors: Premiere, After Effects, DaVinci Resolve, Vegas, Final Cut. Lossless, so files are large."),
+    ("WebP — transparent animation", "Small, plays in browsers and Discord. Made at up to 640 px and 24 frames a second, no sound."),
+    ("GIF — transparent animation", "Works everywhere, but edges are hard and colours limited. Up to 480 px and 15 frames a second."),
+    ("PNG frames — a folder", "One transparent picture per frame, for any editor that takes image sequences."),
+    ("MP4 — on a solid colour, with sound", "For apps without transparency (like CapCut on phones): key out the colour there. Green by default."),
+];
 
 enum Done {
     Mask(GrayImage),
     Image(RgbaImage),
     Bytes(Vec<u8>),
     Video(vw::Report, PathBuf),
+    Cut(vc::Report, PathBuf, Format),
 }
 
 pub struct AiTool {
@@ -65,6 +76,12 @@ pub struct AiTool {
     video: Option<VideoSrc>,
     effective: bool,
     keep_sound: bool,
+    /// Background video: brush marks that apply to every frame (255 keep, 0 remove, 128 the AI decides)
+    marks: Option<GrayImage>,
+    /// Background video: the cut-out has been previewed, so each new frame shown is cut out too
+    live: bool,
+    cut_format: usize,
+    colour: [u8; 3],
 }
 
 #[derive(Clone)]
@@ -91,7 +108,7 @@ impl AiTool {
         AiTool {
             open: true, kind, logic, name: String::new(), path: None, image: None, original: None, mask: None, tex: None, overlay: None,
             dirty: false, model: 0, hardness: 50.0, shrink: 0, brush: 30.0, erase: false, last_pt: None, work: None, message: None, rect: None,
-            video: None, effective: false, keep_sound: true,
+            video: None, effective: false, keep_sound: true, marks: None, live: false, cut_format: 0, colour: [0, 255, 0],
         }
     }
 
@@ -114,8 +131,19 @@ impl AiTool {
         let keep = self.video.is_some() && self.mask.as_ref().is_some_and(|m| m.dimensions() == (w, h));
         if keep {
             self.image = Some(img);
+            if self.kind == Kind::Background {
+                // cut the new frame out too (once the cut-out has been previewed)
+                self.mask = Some(GrayImage::from_pixel(w, h, Luma([255])));
+                if self.live && self.work.is_none() {
+                    self.find(ctx);
+                }
+            }
             self.refresh(ctx);
             return;
+        }
+        if self.kind == Kind::Background {
+            self.live = false;
+            self.marks = self.video.as_ref().map(|_| GrayImage::from_pixel(w, h, Luma([vc::MARK_NONE])));
         }
         self.mask = Some(match self.kind {
             // background: everything kept until the AI (or the brush) says otherwise
@@ -131,7 +159,7 @@ impl AiTool {
 
     fn load_path(&mut self, ctx: &egui::Context, path: PathBuf) {
         let is_video = path.extension().and_then(|e| e.to_str()).is_some_and(|e| super::video::VIDEO_EXTS.contains(&e.to_ascii_lowercase().as_str()));
-        if is_video && self.kind == Kind::Watermark {
+        if is_video {
             self.video = Some(VideoSrc { reader: VideoReader::open(path.clone(), ctx.clone()), path: path.clone(), info: None, index: 0, shown: None, tag: 0 });
             self.image = None;
             self.mask = None;
@@ -194,6 +222,9 @@ impl AiTool {
                 for x in x0..=x1 {
                     if (x as f32 + 0.5 - cx).hypot(y as f32 + 0.5 - cy) <= r {
                         mask.put_pixel(x, y, Luma([v]));
+                        if let Some(m) = &mut self.marks {
+                            m.put_pixel(x, y, Luma([v]));
+                        }
                     }
                 }
             }
@@ -205,6 +236,8 @@ impl AiTool {
     fn find(&mut self, ctx: &egui::Context) {
         let Some(img) = self.image.clone() else { return };
         let (kind, model) = (self.kind, if self.kind == Kind::Background { BG_MODELS[self.model] } else { "text-det" });
+        let video = self.video.is_some();
+        let marks = self.marks.clone();
         self.message = None;
         self.work = Some((Work::start(ctx, "Getting the AI ready", move |p| {
             let cancel = AtomicBool::new(false);
@@ -215,8 +248,18 @@ impl AiTool {
             let (w, h) = img.dimensions();
             match kind {
                 Kind::Background => {
-                    let (_, out) = rt::run(&path, vec![(vec![1, 3, 320, 320], lumen_media::ai::u2net_input(&img))])?;
-                    Ok(Done::Mask(lumen_media::ai::u2net_mask(&out, w, h)))
+                    let spec = rt::seg_spec(model);
+                    let s = spec.size as i64;
+                    let (_, out) = rt::run(&path, vec![(vec![1, 3, s, s], lumen_media::ai::seg_input(&img, spec))])?;
+                    if video {
+                        // exactly as the saved video will have it
+                        let mut m = vc::Matte::new(spec).next(&img, &out);
+                        vc::apply_marks(&mut m, marks.as_ref());
+                        return Ok(Done::Mask(m));
+                    }
+                    let prob = lumen_media::ai::seg_prob(&out, spec, true);
+                    let small = GrayImage::from_fn(spec.size, spec.size, |x, y| Luma([(prob[(y * spec.size + x) as usize] * 255.0).round() as u8]));
+                    Ok(Done::Mask(image::imageops::resize(&small, w, h, image::imageops::FilterType::Triangle)))
                 }
                 Kind::Watermark => {
                     let (x, pw, ph) = lumen_media::ai::det_input(&img, 960);
@@ -288,7 +331,8 @@ impl AiTool {
             match r {
                 Reply::Opened(Ok(info)) => {
                     if info.duration > vw::MAX_SECONDS + 0.5 {
-                        self.message = Some((format!("This video is {:.0} seconds long - the Watermark Remover takes videos up to {:.0} seconds.", info.duration, vw::MAX_SECONDS), true));
+                        let title = match self.kind { Kind::Background => "Background Remover", Kind::Watermark => "Watermark Remover" };
+                        self.message = Some((format!("This video is {:.0} seconds long - the {title} takes videos up to {:.0} seconds.", info.duration, vw::MAX_SECONDS), true));
                         self.video = None;
                         return;
                     }
@@ -343,6 +387,31 @@ impl AiTool {
         }), None));
     }
 
+    /// Background: cut the subject out of every frame and save it.
+    fn cut_video(&mut self, ctx: &egui::Context, out: PathBuf) {
+        let Some(v) = &self.video else { return };
+        let format = match self.cut_format {
+            0 => Format::Mov,
+            1 => Format::WebP,
+            2 => Format::Gif,
+            3 => Format::Frames,
+            _ => Format::Mp4(self.colour),
+        };
+        let model = BG_MODELS[self.model];
+        let set = vc::Settings { spec: rt::seg_spec(model), hardness: self.hardness, shrink: self.shrink, marks: self.marks.clone(), keep_sound: self.keep_sound };
+        let input = v.path.clone();
+        self.message = None;
+        self.work = Some((Work::start(ctx, "Cutting out every frame", move |p| {
+            let cancel = AtomicBool::new(false);
+            let prog = |f: f32| p.set(f * 0.1);
+            rt::ensure_runtime(&cancel, &prog)?;
+            let path = rt::ensure_model(model, &cancel, &prog)?;
+            let p2 = p.clone();
+            let r = vc::cutout_video(&input, &out, format, &path, &set, &|| p2.is_cancelled(), &|f| p.set(0.1 + f * 0.9))?;
+            Ok(Done::Cut(r, out, format))
+        }), None));
+    }
+
     fn poll(&mut self, ctx: &egui::Context) -> Option<WebAction> {
         self.poll_video(ctx);
         let (w, _) = self.work.as_ref()?;
@@ -351,6 +420,9 @@ impl AiTool {
         let (_, out) = self.work.take().unwrap();
         match r.and_then(|x| x) {
             Ok(Done::Mask(m)) => {
+                if self.kind == Kind::Background && self.video.is_some() {
+                    self.live = true;
+                }
                 match (self.kind, &mut self.mask) {
                     // text found is added to what's already marked
                     (Kind::Watermark, Some(old)) if old.dimensions() == m.dimensions() => {
@@ -371,12 +443,23 @@ impl AiTool {
                     Some(false) => " (its sound couldn't be copied: it isn't AAC, Opus or FLAC)",
                     None => "",
                 };
-                let reuse = if r.filled < r.frames {
-                    format!(" {} frames reused the fill before them, so the patch doesn't flicker.", r.frames - r.filled)
+                let reuse = if r.borrowed > 0 {
+                    format!(" {} frames used the real background from the frames around them.", r.borrowed)
                 } else {
                     String::new()
                 };
                 self.message = Some((format!("Saved {} - {} frames{sound}, {}.{reuse}", path.display(), r.frames, human_size(r.bytes as u64)), false));
+            }
+            Ok(Done::Cut(r, path, format)) => {
+                let sound = match (r.sound, format) {
+                    (Some(true), _) => " with its sound".to_string(),
+                    (Some(false), Format::Mov) => " (its sound isn't AAC, so it couldn't go in the MOV - MP4 keeps any sound)".to_string(),
+                    (Some(false), _) => " (its sound couldn't be copied)".to_string(),
+                    _ => String::new(),
+                };
+                let what = if format == Format::Frames { format!("{} frames as PNGs", r.frames) } else { format!("{} frames", r.frames) };
+                let note = r.note.filter(|_| r.sound != Some(false)).map(|n| format!(" ({n})")).unwrap_or_default();
+                self.message = Some((format!("Saved {} - {what}{note}{sound}, {}.", path.display(), human_size(r.bytes)), false));
             }
             Ok(Done::Image(img)) => {
                 self.image = Some(Arc::new(img));
@@ -432,7 +515,7 @@ impl AiTool {
                     egui::ScrollArea::vertical().id_salt("ai-left").show(ui, |ui| {
                         heading(ui, theme, "Picture");
                         ui.horizontal(|ui| {
-                            let video_ok = self.kind == Kind::Watermark;
+                            let video_ok = true;
                             if primary(ui, theme, !busy, if video_ok { "Open picture or video…" } else { "Open picture…" }).clicked() {
                                 let exts: Vec<&str> = if video_ok { IMAGE_EXTS.iter().chain(super::video::VIDEO_EXTS).copied().collect() } else { IMAGE_EXTS.to_vec() };
                                 if let Some(p) = pick_files("Choose a picture", "Pictures and videos", &exts, false).into_iter().next() {
@@ -451,7 +534,10 @@ impl AiTool {
                                 dim(ui, theme, &format!("{} — {} × {}, {:.1} s, {} frames", self.name, info.width, info.height, info.duration, info.frames));
                                 let max = info.frames.saturating_sub(1);
                                 ui.add(egui::Slider::new(&mut v.index, 0..=max).text("frame").custom_formatter(|x, _| format!("{}", x as usize + 1)));
-                                dim(ui, theme, "Mark the watermark on any frame - the marks apply to every frame. Scrub through to check it's covered all the way.");
+                                dim(ui, theme, match self.kind {
+                                    Kind::Watermark => "Mark the watermark on any frame - the marks apply to every frame. Scrub through to check it's covered all the way.",
+                                    Kind::Background => "Press Remove Background to preview the cut-out; then every frame you scrub to is cut out too. Brush marks apply to every frame.",
+                                });
                             } else {
                                 ui.horizontal(|ui| {
                                     ui.spinner();
@@ -471,7 +557,7 @@ impl AiTool {
                                         ui.selectable_value(&mut self.model, i, format!("{}{note}", m.name));
                                     }
                                 });
-                                if primary(ui, theme, has && !busy, "Remove Background").clicked() {
+                                if primary(ui, theme, has && !busy, if self.video.is_some() { "Remove Background (preview)" } else { "Remove Background" }).clicked() {
                                     self.find(ctx);
                                 }
                                 heading(ui, theme, "Edges");
@@ -505,13 +591,58 @@ impl AiTool {
                                 *m = GrayImage::from_pixel(m.width(), m.height(), Luma([v]));
                                 self.dirty = true;
                             }
+                            if let Some(m) = &mut self.marks {
+                                *m = GrayImage::from_pixel(m.width(), m.height(), Luma([vc::MARK_NONE]));
+                                self.live = false;
+                            }
+                        }
+                        if self.kind == Kind::Background && self.video.is_some() {
+                            heading(ui, theme, "Save the video");
+                            egui::ComboBox::from_id_salt("cut-format").width(260.0).selected_text(CUT_FORMATS[self.cut_format].0).show_ui(ui, |ui| {
+                                for (i, (name, about)) in CUT_FORMATS.iter().enumerate() {
+                                    ui.selectable_value(&mut self.cut_format, i, *name).on_hover_text(*about);
+                                }
+                            });
+                            dim(ui, theme, CUT_FORMATS[self.cut_format].1);
+                            if self.cut_format == 4 {
+                                ui.horizontal(|ui| {
+                                    ui.label("Colour");
+                                    ui.color_edit_button_srgb(&mut self.colour);
+                                    for (name, c) in [("Green", [0, 255, 0]), ("Blue", [0, 71, 187]), ("Black", [0, 0, 0]), ("White", [255, 255, 255])] {
+                                        if ui.small_button(name).clicked() {
+                                            self.colour = c;
+                                        }
+                                    }
+                                });
+                            }
+                            if matches!(self.cut_format, 0 | 4) {
+                                ui.checkbox(&mut self.keep_sound, "Keep the sound");
+                            }
+                            let ready = has && !busy && self.video.as_ref().is_some_and(|v| v.info.is_some());
+                            let label = if self.cut_format == 3 { "Save frames…" } else { "Save…" };
+                            if primary(ui, theme, ready, label).clicked() {
+                                let src = self.path.clone().unwrap_or_default();
+                                if self.cut_format == 3 {
+                                    if let Some(dir) = pick_folder("Choose where the frames folder goes") {
+                                        let folder = vc::frames_folder(&dir.join(src.file_name().unwrap_or_default()));
+                                        self.cut_video(ctx, folder);
+                                    }
+                                } else {
+                                    let ext = match self.cut_format { 0 => "mov", 1 => "webp", 2 => "gif", _ => "mp4" };
+                                    let base = src.with_file_name(format!("{}-cutout.{ext}", stem(&src)));
+                                    if let Some(p) = save_dialog("Save the cut-out video", &unique_path(&base), ext) {
+                                        self.cut_video(ctx, p);
+                                    }
+                                }
+                            }
+                            dim(ui, theme, "Every frame is cut out from the original with the model and edge settings above.");
                         }
                         if self.kind == Kind::Watermark {
                             if self.video.is_some() {
                                 heading(ui, theme, "Remove from the video");
                                 ui.horizontal(|ui| {
-                                    ui.radio_value(&mut self.effective, false, "Fast").on_hover_text("Instant fill from the colours around it");
-                                    ui.radio_value(&mut self.effective, true, "Effective").on_hover_text("The AI rebuilds the detail behind it - slower (208 MB download the first time)");
+                                    ui.radio_value(&mut self.effective, false, "Smart fill").on_hover_text("Uses the real background from other frames where the camera moves, and rebuilds the rest from the texture around it");
+                                    ui.radio_value(&mut self.effective, true, "Effective").on_hover_text("Real background from other frames first, then the LaMa AI rebuilds the rest - slower (208 MB download the first time)");
                                 });
                                 ui.checkbox(&mut self.keep_sound, "Keep the sound");
                                 let ready = has && !busy && self.video.as_ref().is_some_and(|v| v.info.is_some());
@@ -527,12 +658,12 @@ impl AiTool {
                                         }
                                     }
                                 });
-                                dim(ui, theme, "Previewing changes only the frame on show. Save MP4 cleans every frame from the original.");
+                                dim(ui, theme, "Previewing changes only the frame on show. Save MP4 cleans every frame from the original - and where the camera moves, it uses the real background from the frames around it, so the preview is the worst case.");
                             }
                             if self.video.is_none() {
                             heading(ui, theme, "Remove");
                             ui.horizontal(|ui| {
-                                if primary(ui, theme, has && !busy, "Fast").on_hover_text("Instant: blends in colours from around it. Best on skies, walls and blur").clicked() {
+                                if primary(ui, theme, has && !busy, "Smart fill").on_hover_text("Rebuilds it from the real texture around it - grass, brick, fabric and edges carry on through").clicked() {
                                     self.remove(ctx, false);
                                 }
                                 if primary(ui, theme, has && !busy, "Effective").on_hover_text("The AI rebuilds the detail behind it (208 MB download the first time)").clicked() {
@@ -613,6 +744,7 @@ impl AiTool {
                         }
                     }
                     ui.label(RichText::new(match self.kind {
+                        Kind::Background if self.video.is_some() => "Keep / Erase marks apply to every frame of the video. See-through parts show a checkerboard.",
                         Kind::Background => "Paint with Keep to bring parts back, Erase to remove more. See-through parts show a checkerboard.",
                         Kind::Watermark => "Paint over anything that should go. Marked parts are red.",
                     }).small().color(theme.c("text_dim")));

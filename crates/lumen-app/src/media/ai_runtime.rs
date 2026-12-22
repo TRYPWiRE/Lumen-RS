@@ -19,10 +19,16 @@ pub struct Model {
 }
 
 pub const MODELS: &[Model] = &[
-    Model { id: "u2netp", name: "Balanced — general subjects", file: "u2netp.onnx", mb: 5,
+    Model { id: "silueta", name: "Balanced — general subjects", file: "silueta.onnx", mb: 43,
+            urls: &["https://github.com/danielgatis/rembg/releases/download/v0.0.0/silueta.onnx"],
+            sha256: "75da6c8d2f8096ec743d071951be73b4a8bc7b3e51d9a6625d63644f90ffeedb" },
+    Model { id: "isnet-general-use", name: "Finest edges — slower", file: "isnet-general-use.onnx", mb: 171,
+            urls: &["https://github.com/danielgatis/rembg/releases/download/v0.0.0/isnet-general-use.onnx"],
+            sha256: "60920e99c45464f2ba57bee2ad08c919a52bbf852739e96947fbb4358c0d964a" },
+    Model { id: "u2netp", name: "Quick draft — small and fast", file: "u2netp.onnx", mb: 5,
             urls: &["https://github.com/danielgatis/rembg/releases/download/v0.0.0/u2netp.onnx"],
             sha256: "309c8469258dda742793dce0ebea8e6dd393174f89934733ecc8b14c76f4ddd8" },
-    Model { id: "u2net", name: "Best quality — general subjects", file: "u2net.onnx", mb: 168,
+    Model { id: "u2net", name: "Large — general subjects", file: "u2net.onnx", mb: 168,
             urls: &["https://github.com/danielgatis/rembg/releases/download/v0.0.0/u2net.onnx"],
             sha256: "8d10d2f3bb75ae3b6d527c77944fc5e7dcd94b29809d47a739a7a728a912b491" },
     Model { id: "u2net_human_seg", name: "People and characters", file: "u2net_human_seg.onnx", mb: 168,
@@ -41,6 +47,11 @@ pub const MODELS: &[Model] = &[
 const ORT_VERSION: &str = "1.24.1";
 const ORT_ZIP: &str = "https://github.com/microsoft/onnxruntime/releases/download/v1.24.1/onnxruntime-win-x64-1.24.1.zip";
 const ORT_ZIP_SHA: &str = "c72736c16442cad417ee4f45e3e2fbd10778e70a0fc1cb0e86f028d766e525af";
+
+/// How a cut-out model wants its picture.
+pub fn seg_spec(id: &str) -> lumen_media::ai::SegSpec {
+    if id.starts_with("isnet") { lumen_media::ai::SEG_ISNET } else { lumen_media::ai::SEG_U2NET }
+}
 
 pub fn model(id: &str) -> Option<&'static Model> {
     MODELS.iter().find(|m| m.id == id)

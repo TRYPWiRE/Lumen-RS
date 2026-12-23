@@ -660,13 +660,24 @@ pub trait HasOpen {
     fn set_open(&mut self);
 }
 
-/// The usual window: sized to fit inside Lumen, resizable.
+/// The area tool windows live in: Lumen's window below its title bar, with a small gap all round.
+pub fn window_area(ctx: &egui::Context) -> egui::Rect {
+    let screen = ctx.screen_rect();
+    egui::Rect::from_min_max(egui::pos2(screen.left() + 6.0, screen.top() + crate::menus::TITLE_H + 6.0), screen.max - Vec2::splat(6.0))
+}
+
+/// The usual window: sized to fit inside Lumen (however big it was made before, and however small Lumen's
+/// window gets), never over the title bar, resizable.
 pub fn tool_window<'a>(title: &'a str, open: &'a mut bool, ctx: &egui::Context, size: [f32; 2]) -> egui::Window<'a> {
-    let screen = ctx.screen_rect().size();
-    let max = Vec2::new((screen.x - 40.0).max(420.0), (screen.y - 60.0).max(320.0));
+    let area = window_area(ctx);
+    // the window's frame: its margins on each side, and its title strip on top
+    let margin = ctx.style().spacing.window_margin;
+    let chrome = Vec2::new(margin.leftf() + margin.rightf() + 2.0, margin.topf() + margin.bottomf() + 52.0);
+    let max = (area.size() - chrome).max(Vec2::new(200.0, 120.0));
     egui::Window::new(title).open(open)
         .default_size([size[0].min(max.x), size[1].min(max.y)])
         .min_width(420.0_f32.min(max.x)).min_height(320.0_f32.min(max.y))
         .max_width(max.x).max_height(max.y)
-        .resizable(true).constrain(true).collapsible(false)
+        .constrain_to(area)
+        .resizable(true).collapsible(false)
 }

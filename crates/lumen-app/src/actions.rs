@@ -17,6 +17,22 @@ pub enum Act {
     SwapColors, DefaultColors, BrushSmaller, BrushBigger,
 }
 
+/// Every action (for tests).
+#[cfg(debug_assertions)]
+pub const ALL: &[Act] = &[
+    Act::New, Act::Open, Act::Close, Act::CloseAll, Act::Save, Act::SaveAs, Act::Export, Act::Quit,
+    Act::Undo, Act::Redo, Act::Cut, Act::Copy, Act::CopyMerged, Act::Paste, Act::PasteInPlace, Act::Clear, Act::FillFg, Act::FillBg,
+    Act::Invert, Act::Desaturate, Act::HueSat, Act::ImageSize, Act::CanvasSize, Act::Rot180, Act::Rot90, Act::Rot270, Act::FlipH, Act::FlipV, Act::CropSel, Act::Trim,
+    Act::NewLayer, Act::NewLayerQuick, Act::LayerFromBg, Act::BgFromLayer, Act::ViaCopy, Act::ViaCut, Act::DupLayer, Act::DelLayer, Act::RenameLayer, Act::LayerProps,
+    Act::Rasterize, Act::SelectPixels, Act::Front, Act::Forward, Act::Backward, Act::Back, Act::SelAbove, Act::SelBelow, Act::MergeDown, Act::MergeVisible, Act::Flatten,
+    Act::SelAll, Act::Deselect, Act::Reselect, Act::SelInverse, Act::Feather, Act::Grow, Act::Shrink,
+    Act::LastFilter, Act::Plugins,
+    Act::ZoomIn, Act::ZoomOut, Act::Fit, Act::Actual, Act::TogglePanels,
+    Act::NewTheme, Act::ImportTheme, Act::ExportTheme, Act::DeleteTheme,
+    Act::CheckUpdates, Act::Shortcuts, Act::About,
+    Act::SwapColors, Act::DefaultColors, Act::BrushSmaller, Act::BrushBigger,
+];
+
 const CMD: Modifiers = Modifiers::COMMAND;
 const fn m(alt: bool, shift: bool, cmd: bool) -> Modifiers {
     Modifiers { alt, ctrl: false, shift, mac_cmd: false, command: cmd }
@@ -176,4 +192,19 @@ pub fn parse_shortcut(text: &str) -> Option<KeyboardShortcut> {
         m = m.plus(Modifiers::ALT);
     }
     Some(KeyboardShortcut::new(m, key?))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn no_two_actions_share_a_shortcut() {
+        let list = shortcuts();
+        for (i, (a, k)) in list.iter().enumerate() {
+            for (b, k2) in &list[i + 1..] {
+                assert!(k != k2, "{a:?} and {b:?} both use the same shortcut");
+            }
+        }
+    }
 }

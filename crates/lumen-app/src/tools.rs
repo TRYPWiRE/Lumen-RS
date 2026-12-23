@@ -279,7 +279,7 @@ impl ToolState {
             Tool::Brush | Tool::Pencil | Tool::Eraser => {
                 let st = &view.doc.state;
                 match st.active_layer() {
-                    Some(l) if l.text.is_some() => self.message = Some("This is a type layer - choose Layer ▸ Rasterize ▸ Type to paint on it.".into()),
+                    Some(l) if l.text.is_some() => self.message = Some("This is a type layer - choose Layer › Rasterize › Type to paint on it.".into()),
                     Some(l) if !l.can_paint() => self.message = Some("This layer is locked.".into()),
                     Some(l) if !l.visible => self.message = Some("This layer is hidden - show it to paint on it.".into()),
                     _ => {}
@@ -324,7 +324,7 @@ impl ToolState {
             Tool::Move => {
                 match view.doc.state.active_layer() {
                     Some(l) if l.lock_position || l.background => {
-                        self.message = Some(if l.background { "The Background can't be moved - make it a normal layer first (Layer ▸ New ▸ Layer from Background).".into() } else { "This layer's position is locked.".into() });
+                        self.message = Some(if l.background { "The Background can't be moved - make it a normal layer first (Layer › New › Layer from Background).".into() } else { "This layer's position is locked.".into() });
                     }
                     Some(l) => self.drag = Drag::Move { start: d, x: l.x, y: l.y, moved: false },
                     None => {}

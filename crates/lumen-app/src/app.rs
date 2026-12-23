@@ -83,6 +83,10 @@ pub struct LumenApp {
     last_title: String,
     /// the theme colours last given to Windows' own frame, and whether Windows draws the border (Windows 11)
     frame_key: String,
+    /// Windows: the V key's state last frame (for Ctrl+V with a picture on the clipboard)
+    v_was_down: bool,
+    #[cfg(debug_assertions)]
+    test_step: usize,
     native_frame: bool,
     pub web: crate::web_images::WebImages,
 }
@@ -141,6 +145,9 @@ impl LumenApp {
             about: None,
             last_title: String::new(),
             frame_key: String::new(),
+            v_was_down: false,
+            #[cfg(debug_assertions)]
+            test_step: 0,
             native_frame: false,
             web: Default::default(),
         };
@@ -184,7 +191,52 @@ impl LumenApp {
     }
 
     pub fn error(&mut self, text: impl Into<String>) {
-        self.toasts.push(Toast { text: text.into(), at: Instant::now(), error: true });
+        let text = text.into();
+        #[cfg(debug_assertions)]
+        if std::env::var_os("LUMEN_TEST_ACTS").is_some() {
+            eprintln!("ERROR {text}");
+        }
+        self.toasts.push(Toast { text, at: Instant::now(), error: true });
+    }
+
+    /// Debug builds only: LUMEN_TEST_ACTS="Invert,Rot90,…" runs one action per frame and logs the result, to
+    /// exercise every menu command. Dialogs that open are confirmed with their defaults where that's safe.
+    #[cfg(debug_assertions)]
+    fn test_acts(&mut self, ctx: &Context) {
+        let Some(list) = std::env::var_os("LUMEN_TEST_ACTS") else { return };
+        let list = list.to_string_lossy().to_string();
+        let names: Vec<&str> = list.split(',').map(str::trim).filter(|s| !s.is_empty()).collect();
+        let n = self.test_step;
+        self.test_step += 1;
+        ctx.request_repaint();
+        if n < 20 {
+            return; // let the window settle first
+        }
+        let i = (n - 20) / 4;
+        if (n - 20) % 4 != 0 {
+            return;
+        }
+        let Some(name) = names.get(i) else {
+            if i == names.len() {
+                eprintln!("DONE");
+            }
+            return;
+        };
+        // any dialog the last action opened is closed before the next (each dialog is tested by hand)
+        self.dialog = None;
+        let Some(act) = crate::actions::ALL.iter().find(|a| format!("{a:?}") == *name) else {
+            eprintln!("UNKNOWN {name}");
+            return;
+        };
+        self.act(ctx, *act);
+        match self.views.get(self.active) {
+            Some(v) => {
+                let st = &v.doc.state;
+                eprintln!("ACT {name}: {}x{} layers={} active={} sel={} undo={} dialog={}", st.w, st.h, st.layers.len(), st.active,
+                          st.selection.is_some(), v.doc.can_undo(), self.dialog.is_some());
+            }
+            None => eprintln!("ACT {name}: no picture"),
+        }
     }
 
     pub fn set_theme(&mut self, ctx: &Context, t: Theme) {
@@ -517,10 +569,10 @@ impl LumenApp {
         let Some(l) = st.active_layer() else { return };
         let effect = action.command.new_layer.is_some();
         if effect && l.background {
-            return self.error("Layer styles can't be applied to the Background. Choose Layer ▸ New ▸ Layer from Background first.");
+            return self.error("Layer styles can't be applied to the Background. Choose Layer › New › Layer from Background first.");
         }
         if l.text.is_some() && !effect {
-            return self.error("This is a type layer - choose Layer ▸ Rasterize ▸ Type first.");
+            return self.error("This is a type layer - choose Layer › Rasterize › Type first.");
         }
         if !l.can_paint() && !effect {
             return self.error("This layer is locked.");
@@ -813,6 +865,8 @@ impl eframe::App for LumenApp {
                 }
             }
         }
+        #[cfg(debug_assertions)]
+        self.test_acts(ctx);
         self.poll_files(ctx);
         self.plugins.poll(ctx);
         for n in std::mem::take(&mut self.plugins.notices) {
@@ -968,50 +1022,100 @@ impl LumenApp {
 
     fn shortcuts(&mut self, ctx: &Context) {
         let typing = ctx.wants_keyboard_input();
+        #[cfg(debug_assertions)]
         if std::env::var("LUMEN_DEBUG_KEYS").is_ok() { ctx.input(|i| for e in &i.events { if let egui::Event::Key { key, pressed: true, modifiers, .. } = e { eprintln!("key {key:?} {modifiers:?} typing={typing}"); } }); }
         self.space_held = !typing && ctx.input(|i| i.key_down(Key::Space));
+        // egui turns any Ctrl+C / Ctrl+X / Ctrl+V (even with Alt or Shift held) into clipboard events instead of
+        // key presses, so Copy, Copy Merged, Cut, Paste, Paste in Place, Canvas Size (Ctrl+Alt+C) and Plugins
+        // (Ctrl+Alt+X) never saw their keys. Outside text boxes, hand them back as the key presses they were.
+        if !typing {
+            ctx.input_mut(|i| {
+                let m = i.modifiers;
+                if !m.command {
+                    return;
+                }
+                let keys: Vec<Key> = i.events.iter().filter_map(|e| match e {
+                    egui::Event::Copy => Some(Key::C),
+                    egui::Event::Cut => Some(Key::X),
+                    egui::Event::Paste(_) => Some(Key::V),
+                    _ => None,
+                }).collect();
+                for key in keys {
+                    i.events.push(egui::Event::Key { key, physical_key: Some(key), pressed: true, repeat: false, modifiers: m });
+                }
+            });
+        }
+        // and with a picture on the clipboard egui drops Ctrl+V altogether: ask the keyboard (Windows)
+        let v_down = crate::window_frame::v_key_down();
+        if v_down && !self.v_was_down && !typing {
+            ctx.input_mut(|i| {
+                let m = i.modifiers;
+                let focused = i.viewport().focused.unwrap_or(true);
+                let seen = i.events.iter().any(|e| matches!(e, egui::Event::Key { key: Key::V, pressed: true, .. } | egui::Event::Paste(_)));
+                if m.command && focused && !seen {
+                    i.events.push(egui::Event::Key { key: Key::V, physical_key: Some(Key::V), pressed: true, repeat: false, modifiers: m });
+                }
+            });
+        }
+        self.v_was_down = v_down;
         let mut fired = Vec::new();
-        // plugin shortcuts (they never take one of Lumen's own, except Ctrl+U for a fuller Hue/Saturation)
-        let mut plugin_fired = None;
+        // Lumen's shortcuts and plugins' together, most specific first: egui lets a shortcut match even with
+        // extra Alt/Shift held, so Ctrl+C would otherwise swallow Ctrl+Alt+C (Canvas Size), Ctrl+X Ctrl+Alt+X…
+        // Plugins never take one of Lumen's own (except Ctrl+U, for a fuller Hue/Saturation).
+        enum Hit {
+            Core(Act),
+            Plugin(String, String),
+        }
+        let core = actions::shortcuts();
+        let mut list: Vec<(Hit, egui::KeyboardShortcut)> = Vec::new();
         if !typing && !self.views.is_empty() {
-            let core = actions::shortcuts();
-            let mut list: Vec<(String, String, egui::KeyboardShortcut)> = Vec::new();
             for p in &self.plugins.reg().plugins {
                 for c in &p.package.manifest.commands {
                     if let Some(sc) = actions::parse_shortcut(&c.shortcut) {
                         if core.iter().any(|(a, k)| *k == sc && *a != Act::HueSat) {
                             continue;
                         }
-                        list.push((p.package.manifest.id.clone(), c.id.clone(), sc));
+                        list.push((Hit::Plugin(p.package.manifest.id.clone(), c.id.clone()), sc));
                     }
                 }
             }
-            list.sort_by_key(|(_, _, s)| std::cmp::Reverse(s.modifiers.alt as u8 + s.modifiers.shift as u8 + (s.modifiers.command || s.modifiers.ctrl) as u8));
-            ctx.input_mut(|i| {
-                for (pid, cid, sc) in list {
-                    if i.consume_shortcut(&sc) {
-                        plugin_fired = Some((pid, cid));
-                        break;
-                    }
-                }
-            });
         }
-        if let Some((pid, cid)) = plugin_fired {
-            self.run_plugin(ctx, &pid, &cid, None);
+        let plugin_keys: Vec<egui::KeyboardShortcut> = list.iter().map(|(_, k)| *k).collect();
+        for (act, sc) in core {
+            // a plugin that took over this one (Ctrl+U) wins
+            if plugin_keys.contains(&sc) {
+                continue;
+            }
+            list.push((Hit::Core(act), sc));
         }
+        let weight = |s: &egui::KeyboardShortcut| s.modifiers.alt as u8 + s.modifiers.shift as u8 + (s.modifiers.command || s.modifiers.ctrl) as u8;
+        list.sort_by_key(|(_, s)| std::cmp::Reverse(weight(s)));
+        let mut plugin_fired = None;
         ctx.input_mut(|i| {
-            for (act, sc) in actions::shortcuts() {
-                if actions::is_plain(&sc) && (typing || !i.modifiers.is_none()) {
-                    continue;
-                }
-                if typing && matches!(act, Act::Copy | Act::Cut | Act::Paste | Act::SelAll | Act::Undo | Act::Redo) {
-                    continue;
-                }
-                if i.consume_shortcut(&sc) {
-                    fired.push(act);
+            for (hit, sc) in list {
+                match hit {
+                    Hit::Core(act) => {
+                        if actions::is_plain(&sc) && (typing || !i.modifiers.is_none()) {
+                            continue;
+                        }
+                        if typing && matches!(act, Act::Copy | Act::Cut | Act::Paste | Act::SelAll | Act::Undo | Act::Redo) {
+                            continue;
+                        }
+                        if i.consume_shortcut(&sc) {
+                            fired.push(act);
+                        }
+                    }
+                    Hit::Plugin(pid, cid) => {
+                        if plugin_fired.is_none() && i.consume_shortcut(&sc) {
+                            plugin_fired = Some((pid, cid));
+                        }
+                    }
                 }
             }
         });
+        if let Some((pid, cid)) = plugin_fired {
+            self.run_plugin(ctx, &pid, &cid, None);
+        }
         for a in fired {
             self.act(ctx, a);
         }
@@ -1199,7 +1303,7 @@ impl LumenApp {
                                 if ui.add(egui::Label::new(txt).sense(Sense::click())).clicked() {
                                     self.active = i;
                                 }
-                                if ui.add(egui::Button::new(RichText::new("✕").small()).frame(false)).on_hover_text("Close").clicked() {
+                                if ui.add(egui::Button::new(RichText::new("×").size(15.0)).frame(false)).on_hover_text("Close").clicked() {
                                     close = Some(i);
                                 }
                             });

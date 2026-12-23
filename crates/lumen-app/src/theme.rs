@@ -412,6 +412,17 @@ pub fn save_custom(name: &str, base: &str, text: &str, accent: &str) -> Result<T
 
 #[cfg(test)]
 mod tests {
+    /// Every symbol in Lumen's interface must exist in the bundled fonts, or it shows as an empty box.
+    #[test]
+    fn every_ui_symbol_has_a_glyph() {
+        let ctx = egui::Context::default();
+        let _ = ctx.run(egui::RawInput::default(), |_| {});
+        let used = "°·×—“”•…↔−⏭⏮⏸▶◀○⚙✔✖➕⟳⬇📄🗑🗙›";
+        let missing: String = ctx.fonts(|f| used.chars().filter(|c| !f.has_glyph(&egui::FontId::proportional(14.0), *c)).collect());
+        eprintln!("missing: {missing:?}");
+        assert!(missing.is_empty(), "these symbols have no glyph: {missing}");
+    }
+
     use super::*;
 
     #[test]

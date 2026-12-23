@@ -3,7 +3,7 @@ resolver = "2"
 members = ["crates/lumen-core", "crates/lumen-plugin-sdk", "crates/lumen-pixels", "crates/lumen-media", "crates/lumen-plugins", "plugins/basic-filters", "plugins/creative-filters", "plugins/adjustments", "plugins/layer-effects", "plugins/watermark-remover", "plugins/background-remover", "plugins/video-to-image", "plugins/video-to-gif", "plugins/overlay-studio", "plugins/webp-flipbook", "plugins/batch-converter", "plugins/webp-to-gif", "plugins/gif-optimiser", "plugins/image-optimiser", "plugins/web-images", "crates/lumen-tools", "crates/lumen-app"]
 
 [workspace.package]
-version = "1.0.0-beta.11"
+version = "1.0.0-beta.12"
 edition = "2021"
 license = "MIT"
 authors = ["TRYPWiRE"]

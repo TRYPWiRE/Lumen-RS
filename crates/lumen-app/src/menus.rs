@@ -97,7 +97,7 @@ pub fn menu_bar(app: &mut LumenApp, ctx: &Context) {
         ui.painter().line_segment([egui::pos2(bar.left() - 10.0, y), egui::pos2(bar.right(), y)], egui::Stroke::new(1.0_f32, app.theme.c("border")));
         // the picture's name: centred in the window if there's room, otherwise in the free space, shortened
         let title = match app.views.get(app.active) {
-            Some(v) => format!("{}  ·  {:.0}%", v.title(), v.zoom * 100.0),
+            Some(v) => format!("{}{}  ·  {:.0}%", v.doc.name, if v.doc.is_dirty() { " (unsaved)" } else { "" }, v.zoom * 100.0),
             None => "Lumen".to_string(),
         };
         let colour = if focused { app.theme.c("text_dim") } else { app.theme.c("text_disabled") };
@@ -441,17 +441,21 @@ fn menus(app: &mut LumenApp, ui: &mut egui::Ui) -> f32 {
             });
             ui.menu_button("Themes", |ui| {
                 let themes = app.themes.clone();
-                ui.label(RichText::new("Built in").small().color(app.theme.c("text_dim")));
-                for t in themes.iter().filter(|t| t.is_preset()) {
-                    theme_item(app, ui, t);
-                }
-                if themes.iter().any(|t| !t.is_preset()) {
-                    ui.separator();
-                    ui.label(RichText::new("My Themes").small().color(app.theme.c("text_dim")));
-                    for t in themes.iter().filter(|t| !t.is_preset()) {
+                // the list scrolls when the window is too short for it (the menu never runs off the window)
+                let room = (ui.ctx().screen_rect().height() - TITLE_H - 190.0).max(160.0);
+                egui::ScrollArea::vertical().id_salt("themes-list").max_height(room).show(ui, |ui| {
+                    ui.label(RichText::new("Built in").small().color(app.theme.c("text_dim")));
+                    for t in themes.iter().filter(|t| t.is_preset()) {
                         theme_item(app, ui, t);
                     }
-                }
+                    if themes.iter().any(|t| !t.is_preset()) {
+                        ui.separator();
+                        ui.label(RichText::new("My Themes").small().color(app.theme.c("text_dim")));
+                        for t in themes.iter().filter(|t| !t.is_preset()) {
+                            theme_item(app, ui, t);
+                        }
+                    }
+                });
                 ui.separator();
                 for a in [Act::NewTheme, Act::ImportTheme, Act::ExportTheme] {
                     item(app, ui, a, true);
@@ -651,7 +655,8 @@ impl LumenApp {
             Act::SelAll if has => self.views[self.active].doc.select_all(),
             Act::Deselect if has => self.views[self.active].doc.deselect(),
             Act::Reselect if has => self.views[self.active].doc.reselect(),
-            Act::SelInverse if has => self.views[self.active].doc.invert_selection(),
+            // (as in the menu: only with a selection - with none, the shortcut did a Select All)
+            Act::SelInverse if has && self.views[self.active].doc.state.selection.is_some() => self.views[self.active].doc.invert_selection(),
             Act::Feather | Act::Grow | Act::Shrink if has => {
                 if self.views[self.active].doc.state.selection.is_some() {
                     self.dialog = Some(Dialog::ModifySel { act: a, amount: if a == Act::Feather { 5 } else { 2 } });
@@ -788,7 +793,7 @@ pub fn options_bar(app: &mut LumenApp, ctx: &Context) {
                     ui.label("Opacity");
                     let mut o = s.brush_opacity * 100.0;
                     if ui.add(egui::Slider::new(&mut o, 1.0..=100.0).suffix("%").integer()).changed() { s.brush_opacity = o / 100.0; }
-                    ui.label(RichText::new("Foreground → background colour").color(app.theme.c("text_dim")));
+                    ui.label(RichText::new("Foreground › background colour").color(app.theme.c("text_dim")));
                 }
                 Tool::RectShape | Tool::EllipseShape => {
                     ui.checkbox(&mut s.shape_fill, "Fill (foreground)");

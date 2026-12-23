@@ -228,9 +228,19 @@ pub fn show(app: &mut LumenApp, ctx: &Context) {
                     ui.end_row();
                     ui.label("Anchor");
                     egui::Grid::new("anchor").spacing([2.0, 2.0]).show(ui, |ui| {
+                        let (accent, dim, hover) = (app.theme.c("accent"), app.theme.c("text_dim"), app.theme.c("button_hover"));
                         for i in 0..9u8 {
-                            let arrow = if i == *anchor { "●" } else { "○" };
-                            if ui.add_sized([26.0, 22.0], egui::SelectableLabel::new(i == *anchor, arrow)).clicked() {
+                            // drawn, not typed: a filled dot for the anchor, rings for the rest
+                            let (r, resp) = ui.allocate_exact_size(egui::vec2(26.0, 22.0), egui::Sense::click());
+                            if resp.hovered() {
+                                ui.painter().rect_filled(r, 4.0, hover);
+                            }
+                            if i == *anchor {
+                                ui.painter().circle_filled(r.center(), 5.0, accent);
+                            } else {
+                                ui.painter().circle_stroke(r.center(), 4.0, egui::Stroke::new(1.2_f32, dim));
+                            }
+                            if resp.clicked() {
                                 *anchor = i;
                             }
                             if i % 3 == 2 {

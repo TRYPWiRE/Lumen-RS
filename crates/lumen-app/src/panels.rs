@@ -169,36 +169,67 @@ pub fn side_panels(app: &mut LumenApp, ctx: &Context) {
     let card = |app: &LumenApp| egui::Frame::new().fill(app.theme.c("alt_row")).corner_radius(10.0).inner_margin(egui::Margin::same(8))
         .stroke(Stroke::new(1.0_f32, app.theme.c("separator")));
     egui::SidePanel::right("panels").resizable(true).default_width(318.0).width_range(280.0..=520.0).frame(frame).show(ctx, |ui| {
-        card(app).show(ui, |ui| {
-            ui.set_width(ui.available_width());
-            let mut top = app.tab_top;
-            tab_strip(app, ui, &["Color", "Swatches"], &mut top);
-            app.tab_top = top;
-            egui::Frame::new().inner_margin(egui::Margin::symmetric(2, 6)).show(ui, |ui| {
-                if app.tab_top == 1 { swatches(app, ui) } else { color_panel(app, ui) }
+        // Layers always gets a usable share of the height: the Navigator and then the colour square give way
+        // first, and on very small windows the whole dock scrolls instead of anything falling off the bottom
+        let h = ui.available_height();
+        const LAYERS_MIN: f32 = 240.0;
+        const COLOUR_CHROME: f32 = 221.0; // the colour card without its square
+        const MID_CHROME: f32 = 61.0; // the Navigator card without its content
+        let budget = h - LAYERS_MIN - 12.0;
+        let full = COLOUR_CHROME + 200.0 + MID_CHROME + 118.0;
+        let (square, mid_h) = if budget >= full {
+            (200.0, 118.0)
+        } else {
+            let mid = (118.0 - (full - budget)).max(80.0);
+            let sq = (budget - COLOUR_CHROME - MID_CHROME - mid).clamp(110.0, 200.0);
+            (sq, mid)
+        };
+        let fits = budget >= COLOUR_CHROME + 110.0 + MID_CHROME + 80.0;
+        let body = |app: &mut LumenApp, ui: &mut Ui| {
+            card(app).show(ui, |ui| {
+                ui.set_width(ui.available_width());
+                let mut top = app.tab_top;
+                tab_strip(app, ui, &["Color", "Swatches"], &mut top);
+                app.tab_top = top;
+                egui::Frame::new().inner_margin(egui::Margin::symmetric(2, 6)).show(ui, |ui| {
+                    if app.tab_top == 1 { swatches(app, ui) } else { color_panel(app, ui, square) }
+                });
             });
-        });
-        ui.add_space(6.0);
-        card(app).show(ui, |ui| {
-            ui.set_width(ui.available_width());
-            let mut mid = app.tab_mid;
-            tab_strip(app, ui, &["Navigator", "Info", "History"], &mut mid);
-            app.tab_mid = mid;
-            egui::Frame::new().inner_margin(egui::Margin::symmetric(2, 6)).show(ui, |ui| {
-                ui.set_height(118.0);
-                match app.tab_mid {
-                    2 => history(app, ui),
-                    1 => info(app, ui),
-                    _ => navigator(app, ui),
+            ui.add_space(6.0);
+            card(app).show(ui, |ui| {
+                ui.set_width(ui.available_width());
+                let mut mid = app.tab_mid;
+                tab_strip(app, ui, &["Navigator", "Info", "History"], &mut mid);
+                app.tab_mid = mid;
+                egui::Frame::new().inner_margin(egui::Margin::symmetric(2, 6)).show(ui, |ui| {
+                    ui.set_height(mid_h);
+                    match app.tab_mid {
+                        2 => history(app, ui),
+                        // the same height as the other tabs (the Layers panel doesn't jump), scrolling if needed
+                        1 => {
+                            egui::ScrollArea::vertical().id_salt("info-scroll").max_height(mid_h).auto_shrink([false, false]).show(ui, |ui| info(app, ui));
+                        }
+                        _ => navigator(app, ui),
+                    }
+                });
+            });
+            ui.add_space(6.0);
+            card(app).show(ui, |ui| {
+                ui.set_width(ui.available_width());
+                if !fits {
+                    // inside the scrolling dock: a fixed, comfortable height for the layer list
+                    ui.set_min_height(LAYERS_MIN - 20.0);
+                    ui.set_max_height(LAYERS_MIN - 20.0);
                 }
+                ui.label(RichText::new("Layers").strong().color(app.theme.c("text_strong")));
+                layers(app, ui);
             });
-        });
-        ui.add_space(6.0);
-        card(app).show(ui, |ui| {
-            ui.set_width(ui.available_width());
-            ui.label(RichText::new("Layers").strong().color(app.theme.c("text_strong")));
-            layers(app, ui);
-        });
+        };
+        if fits {
+            body(app, ui);
+        } else {
+            egui::ScrollArea::vertical().id_salt("dock-scroll").auto_shrink([false, false]).show(ui, |ui| body(app, ui));
+        }
     });
 }
 
@@ -214,7 +245,7 @@ fn tab_strip(app: &LumenApp, ui: &mut Ui, names: &[&str], current: &mut usize) {
     });
 }
 
-fn color_panel(app: &mut LumenApp, ui: &mut Ui) {
+fn color_panel(app: &mut LumenApp, ui: &mut Ui, square: f32) {
     ui.horizontal(|ui| {
         for (fg, name) in [(true, "Foreground"), (false, "Background")] {
             let c = if fg { app.settings.fg } else { app.settings.bg };
@@ -229,7 +260,7 @@ fn color_panel(app: &mut LumenApp, ui: &mut Ui) {
     });
     let target = if app.edit_fg { &mut app.settings.fg } else { &mut app.settings.bg };
     let mut c = c32(*target);
-    ui.spacing_mut().slider_width = 200.0;
+    ui.spacing_mut().slider_width = square;
     if egui::color_picker::color_picker_color32(ui, &mut c, egui::color_picker::Alpha::Opaque) {
         *target = [c.r(), c.g(), c.b(), 255];
     }

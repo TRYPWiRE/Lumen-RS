@@ -81,7 +81,7 @@ impl Registry {
         let pkg = Package::from_bytes(bytes, Some(key))?;
         let m = &pkg.manifest;
         if !m.min_app.is_empty() && crate::version_cmp(app_version, &m.min_app) == std::cmp::Ordering::Less {
-            return Err(Error::Invalid(format!("{} needs Lumen {} or newer. Update Lumen first (Help ▸ Check for Updates).", m.name, m.min_app)));
+            return Err(Error::Invalid(format!("{} needs Lumen {} or newer. Update Lumen first (Help › Check for Updates).", m.name, m.min_app)));
         }
         // make sure it compiles here before replacing a working version
         Plugin::compile(&m.name, pkg.wasm(), m.extra_memory_mb)?;

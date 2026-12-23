@@ -47,3 +47,21 @@ pub fn apply(frame: &eframe::Frame, dark: bool, border: Color32, caption: Color3
 pub fn apply(_frame: &eframe::Frame, _dark: bool, _border: Color32, _caption: Color32, _text: Color32) -> bool {
     false
 }
+
+/// Is the V key held down right now? egui drops Ctrl+V entirely when the clipboard holds a picture rather than
+/// text (no paste event, no key press), so on Windows Lumen asks the keyboard directly.
+#[cfg(windows)]
+#[allow(unsafe_code)] // one read-only Windows call
+pub fn v_key_down() -> bool {
+    #[link(name = "user32")]
+    extern "system" {
+        fn GetAsyncKeyState(key: i32) -> i16;
+    }
+    // SAFETY: takes a virtual-key code and only reads the keyboard state
+    unsafe { (GetAsyncKeyState(0x56) as u16) & 0x8000 != 0 }
+}
+
+#[cfg(not(windows))]
+pub fn v_key_down() -> bool {
+    false
+}

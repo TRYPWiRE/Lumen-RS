@@ -344,11 +344,8 @@ impl PluginManager {
             self.refresh(ctx);
         }
         let mut open = self.open;
-        egui::Window::new("Plugins")
-            .open(&mut open)
-            .default_size([820.0, 600.0])
-            .min_width(560.0)
-            .collapsible(false)
+        // always inside Lumen's window, however big it was made before (the list scrolls inside it)
+        crate::media::tool_window("Plugins", &mut open, ctx, [860.0, 640.0])
             .show(ctx, |ui| {
                 ui.horizontal(|ui| {
                     let n_up = self.updates().len();
@@ -466,7 +463,7 @@ impl PluginManager {
                             ui.add(egui::ProgressBar::new(j.status.get().unwrap_or(0.0)).desired_width(160.0).show_percentage());
                             if ui.button("Cancel").clicked() { j.cancel(); }
                         } else if too_new {
-                            ui.colored_label(ui.visuals().warn_fg_color, format!("Needs Lumen {} or newer - update Lumen first (Help ▸ Check for Updates).", e.min_app));
+                            ui.colored_label(ui.visuals().warn_fg_color, format!("Needs Lumen {} or newer - update Lumen first (Help › Check for Updates).", e.min_app));
                         } else if newer {
                             if ui.add(egui::Button::new(RichText::new(format!("Update to {}", e.version)).color(theme.c("accent_text"))).fill(theme.c("accent"))).clicked() {
                                 self.ask_install(ctx, e);
@@ -482,12 +479,16 @@ impl PluginManager {
                         }
                     });
                     if !e.permissions.is_empty() {
-                        ui.horizontal_wrapped(|ui| {
-                            ui.label(RichText::new("Needs permission to:").small().color(theme.c("text_dim")));
-                            for p in &e.permissions {
-                                ui.label(RichText::new(lumen_plugins::manifest::permission_text(p)).small().color(theme.c("text_dim")));
-                            }
-                        });
+                        ui.add_space(2.0);
+                        ui.label(RichText::new("Needs permission to:").small().strong().color(theme.c("text_dim")));
+                        ui.spacing_mut().item_spacing.y = 2.0;
+                        for p in &e.permissions {
+                            ui.horizontal_top(|ui| {
+                                ui.spacing_mut().item_spacing.x = 6.0;
+                                ui.label(RichText::new("•").small().color(theme.c("text_dim")));
+                                ui.add(egui::Label::new(RichText::new(lumen_plugins::manifest::permission_text(p)).small().color(theme.c("text_dim"))).wrap());
+                            });
+                        }
                     }
                 });
             });
@@ -564,7 +565,7 @@ fn param(id: &str, label: &str, kind: ParamKind) -> Param {
     Param { id: id.into(), label: label.into(), kind }
 }
 
-/// Image ▸ Adjustments that are part of Lumen itself.
+/// Image › Adjustments that are part of Lumen itself.
 pub fn builtin(id: &str) -> Option<Action> {
     let (name, params, f): (&str, Vec<Param>, fn(&Value, &mut [u8])) = match id {
         "invert" => ("Invert", vec![], |_, px| lumen_core::adjust::invert(px)),

@@ -513,13 +513,7 @@ impl WebImages {
         let mut action = None;
         let mut open = self.open;
         // never bigger than Lumen's window; the gallery scrolls inside it
-        let screen = ctx.screen_rect().size();
-        let max = Vec2::new((screen.x - 40.0).max(400.0), (screen.y - 60.0).max(300.0));
-        egui::Window::new("Web Images").open(&mut open)
-            .default_size([960.0_f32.min(max.x), 680.0_f32.min(max.y)])
-            .min_width(520.0_f32.min(max.x)).min_height(300.0_f32.min(max.y))
-            .max_width(max.x).max_height(max.y)
-            .resizable(true).constrain(true).collapsible(false).show(ctx, |ui| {
+        crate::media::tool_window("Web Images", &mut open, ctx, [960.0, 680.0]).show(ctx, |ui| {
             // address bar
             ui.horizontal(|ui| {
                 let has = self.browser().is_some();

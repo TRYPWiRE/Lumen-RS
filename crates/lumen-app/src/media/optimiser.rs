@@ -28,6 +28,13 @@ impl Kind {
             Kind::Gif => "GIF",
         }
     }
+    /// "an image", "a GIF"
+    fn a_noun(self) -> &'static str {
+        match self {
+            Kind::Image => "an image",
+            Kind::Gif => "a GIF",
+        }
+    }
     fn hint(self) -> &'static str {
         match self {
             Kind::Image => "Pictures with see-through areas stay PNG (with fewer colours as compression rises); solid photos become JPEG, where compression also lowers the quality.",
@@ -87,7 +94,7 @@ impl Optimiser {
     pub fn new(kind: Kind, logic: Logic) -> Optimiser {
         Optimiser {
             open: true, kind, logic, source: None, size: SizeBox::default(), level: 40, result: None,
-            before: AnimView::new(&format!("Open a {} or drop it here", kind.noun())),
+            before: AnimView::new(&format!("Open {} or drop it here", kind.a_noun())),
             after: AnimView::new("Press Optimise or a target size to see the result"),
             work: None, message: None, rect: None, generation: 0,
         }
@@ -216,7 +223,7 @@ impl Optimiser {
                         heading(ui, theme, "Source");
                         ui.horizontal(|ui| {
                             if primary(ui, theme, !busy, &format!("Open {}…", self.kind.noun())).clicked() {
-                                if let Some(p) = pick_files(&format!("Choose a {}", self.kind.noun()), "Pictures", self.kind.exts(), false).into_iter().next() {
+                                if let Some(p) = pick_files(&format!("Choose {}", self.kind.a_noun()), "Pictures", self.kind.exts(), false).into_iter().next() {
                                     self.load_path(ctx, p);
                                 }
                             }

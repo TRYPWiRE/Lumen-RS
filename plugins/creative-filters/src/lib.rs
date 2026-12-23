@@ -365,7 +365,7 @@ fn halftone(s: &Buf, radius: f32, angles: [f32; 3]) -> Buf {
                 rgb.sample(cu * c - cv * si, cu * si + cv * c, &mut v);
                 let ink = (1.0 - v[ch]).clamp(0.0, 1.0);
                 let dist = (u - cu).hypot(vv - cv);
-                let rdot = cell * 0.7071 * ink.sqrt();
+                let rdot = cell * std::f32::consts::FRAC_1_SQRT_2 * ink.sqrt();
                 let cover = (rdot - dist + 0.5).clamp(0.0, 1.0);
                 out.d[(y * s.w + x) * 4 + ch] = (1.0 - cover) * 255.0;
             }

@@ -93,12 +93,16 @@ pub fn run(command: &str, p: &Params, img: &mut Image) -> Result<(), String> {
                     let gx = if w < 2 { 0.0 } else if x == 0 { at(1, y) - at(0, y) } else if x == w - 1 { at(x, y) - at(x - 1, y) } else { (at(x + 1, y) - at(x - 1, y)) / 2.0 };
                     let gy = if h < 2 { 0.0 } else if y == 0 { at(x, 1) - at(x, 0) } else if y == h - 1 { at(x, y) - at(x, y - 1) } else { (at(x, y + 1) - at(x, y - 1)) / 2.0 };
                     let shade = (-gx * lx - gy * ly + lz) / (gx * gx + gy * gy + 1.0).sqrt();
-                    let g = (128.0 + (shade - lz) * 255.0).clamp(0.0, 255.0) as u8;
+                    // as Photoshop does it: white light where the edge faces the light, black shade where it
+                    // faces away (at 75%), so the layer's own colours only get lighter or darker. (One grey
+                    // Overlay layer shifted saturated colours: orange went red in the shade.)
+                    let v = ((shade - lz) * 2.0).clamp(-1.0, 1.0) * 0.75;
                     let i = (y * w + x) * 4;
+                    let g = if v >= 0.0 { 255 } else { 0 };
                     px[i] = g;
                     px[i + 1] = g;
                     px[i + 2] = g;
-                    px[i + 3] = (a.d[y * w + x] * 255.0 + 0.5).clamp(0.0, 255.0) as u8;
+                    px[i + 3] = (a.d[y * w + x] * v.abs() * 255.0 + 0.5).clamp(0.0, 255.0) as u8;
                 }
             }
         }

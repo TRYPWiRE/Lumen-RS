@@ -1,7 +1,7 @@
 {
   "id": "layer-effects",
   "name": "Layer Effects",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "author": "Lumen",
   "description": "Photoshop-style layer styles — Drop Shadow, Outer Glow, Inner Shadow, Inner Glow, Stroke, Color Overlay, Gradient Overlay and Bevel & Emboss — each created on its own layer with a live preview (Layer ▸ Layer Style).",
   "min_app": "1.0.0-beta.7",
@@ -428,7 +428,7 @@
       "new_layer": {
         "name": "{layer}'s Bevel & Emboss",
         "above": true,
-        "blend": "Overlay"
+        "blend": "Normal"
       },
       "demo": {
         "size": 10,

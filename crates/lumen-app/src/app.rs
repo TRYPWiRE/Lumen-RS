@@ -81,6 +81,9 @@ pub struct LumenApp {
     clipboard: Option<arboard::Clipboard>,
     pub about: Option<crate::dialogs::AboutArt>,
     last_title: String,
+    /// the theme colours last given to Windows' own frame, and whether Windows draws the border (Windows 11)
+    frame_key: String,
+    native_frame: bool,
     pub web: crate::web_images::WebImages,
 }
 
@@ -137,6 +140,8 @@ impl LumenApp {
             clipboard: None,
             about: None,
             last_title: String::new(),
+            frame_key: String::new(),
+            native_frame: false,
             web: Default::default(),
         };
         #[cfg(feature = "native-web-images")]
@@ -789,7 +794,14 @@ pub fn offline() -> bool {
 }
 
 impl eframe::App for LumenApp {
-    fn update(&mut self, ctx: &Context, _frame: &mut eframe::Frame) {
+    fn update(&mut self, ctx: &Context, frame: &mut eframe::Frame) {
+        // the system's frame around the window follows the theme too (and again whenever the theme changes)
+        let (border, header, text) = (self.theme.c("border"), self.theme.c("header"), self.theme.c("text"));
+        let key = format!("{}{border:?}{header:?}{text:?}", self.theme.dark());
+        if key != self.frame_key {
+            self.native_frame = crate::window_frame::apply(frame, self.theme.dark(), border, header, text);
+            self.frame_key = key;
+        }
         if self.checker.is_none() {
             self.checker = Some(crate::view::checker_texture(ctx));
         }
@@ -878,7 +890,8 @@ impl eframe::App for LumenApp {
             Some(v) => format!("{} @ {:.0}% - Lumen", v.title(), v.zoom * 100.0),
             None => "Lumen".to_string(),
         };
-        // only when it changes: every viewport command causes another frame
+        crate::menus::resize_edges(ctx, self.theme.c("border"), !self.native_frame);
+        // only when it changes: every viewport command causes another frame (the taskbar shows this title)
         if title != self.last_title {
             ctx.send_viewport_cmd(egui::ViewportCommand::Title(title.clone()));
             self.last_title = title;

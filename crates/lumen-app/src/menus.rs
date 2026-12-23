@@ -66,9 +66,180 @@ fn plugin_items(app: &mut LumenApp, ui: &mut Ui, prefix: &[&str], skip: &[&str])
     }
 }
 
+/// Lumen draws its own title bar (themed like the rest of the app): the logo, the menus, the picture's name,
+/// and minimise / maximise / close. Drag it to move the window; double-click it to maximise.
 pub fn menu_bar(app: &mut LumenApp, ctx: &Context) {
-    let frame = egui::Frame::new().fill(app.theme.c("header")).inner_margin(egui::Margin::symmetric(6, 3));
-    egui::TopBottomPanel::top("menu").frame(frame).show(ctx, |ui| {
+    let frame = egui::Frame::new().fill(app.theme.c("header")).inner_margin(egui::Margin { left: 10, right: 0, top: 0, bottom: 0 });
+    egui::TopBottomPanel::top("menu").frame(frame).exact_height(TITLE_H).show_separator_line(false).show(ctx, |ui| {
+        let bar = ui.max_rect();
+        let focused = ctx.input(|i| i.viewport().focused.unwrap_or(true));
+        // the empty parts of the bar move the window (added first, so the menus and buttons sit on top of it)
+        let drag = ui.interact(bar, egui::Id::new("title-drag"), egui::Sense::click_and_drag());
+        if drag.drag_started_by(egui::PointerButton::Primary) {
+            ctx.send_viewport_cmd(egui::ViewportCommand::StartDrag);
+        }
+        if drag.double_clicked() {
+            let max = ctx.input(|i| i.viewport().maximized.unwrap_or(false));
+            ctx.send_viewport_cmd(egui::ViewportCommand::Maximized(!max));
+        }
+        let mut menus_end = bar.left();
+        ui.horizontal_centered(|ui| {
+            logo(ui, focused);
+            ui.add_space(6.0);
+            menus_end = menus(app, ui);
+            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                ui.spacing_mut().item_spacing.x = 0.0;
+                window_buttons(app, ui, focused);
+            });
+        });
+        // a crisp line under the bar in the theme's border colour
+        let y = bar.bottom() - 0.5;
+        ui.painter().line_segment([egui::pos2(bar.left() - 10.0, y), egui::pos2(bar.right(), y)], egui::Stroke::new(1.0_f32, app.theme.c("border")));
+        // the picture's name: centred in the window if there's room, otherwise in the free space, shortened
+        let title = match app.views.get(app.active) {
+            Some(v) => format!("{}  ·  {:.0}%", v.title(), v.zoom * 100.0),
+            None => "Lumen".to_string(),
+        };
+        let colour = if focused { app.theme.c("text_dim") } else { app.theme.c("text_disabled") };
+        let font = egui::FontId::proportional(13.0);
+        let (lo, hi) = (menus_end + 16.0, bar.right() - 3.0 * BUTTON_W - 16.0);
+        if hi - lo > 60.0 {
+            let galley = |t: String| ui.painter().layout_no_wrap(t, font.clone(), colour);
+            let mut g = galley(title.clone());
+            let mut chars: Vec<char> = title.chars().collect();
+            while g.size().x > hi - lo && chars.len() > 4 {
+                chars.pop();
+                g = galley(format!("{}…", chars.iter().collect::<String>().trim_end()));
+            }
+            let w = g.size().x;
+            let x = (bar.center().x - w / 2.0).clamp(lo, (hi - w).max(lo));
+            ui.painter().galley(egui::pos2(x, bar.center().y - g.size().y / 2.0), g, colour);
+        }
+    });
+}
+
+pub const TITLE_H: f32 = 36.0;
+const BUTTON_W: f32 = 46.0;
+
+fn logo(ui: &mut egui::Ui, focused: bool) {
+    let id = egui::Id::new("lumen-title-logo");
+    let tex: Option<egui::TextureHandle> = ui.data(|d| d.get_temp(id));
+    let tex = tex.or_else(|| {
+        let img = image::load_from_memory(include_bytes!("../../../assets/lumen.png")).ok()?.to_rgba8();
+        let img = image::imageops::resize(&img, 48, 48, image::imageops::FilterType::Lanczos3);
+        let t = ui.ctx().load_texture("lumen-title-logo", egui::ColorImage::from_rgba_unmultiplied([48, 48], img.as_raw()), egui::TextureOptions::LINEAR);
+        ui.data_mut(|d| d.insert_temp(id, t.clone()));
+        Some(t)
+    });
+    if let Some(t) = tex {
+        let tint = if focused { egui::Color32::WHITE } else { egui::Color32::from_white_alpha(150) };
+        ui.add(egui::Image::new(&t).fit_to_exact_size(egui::vec2(18.0, 18.0)).tint(tint))
+            .on_hover_text(format!("Lumen {}", env!("CARGO_PKG_VERSION")));
+    }
+}
+
+/// Minimise, maximise / restore and close, drawn in the theme's colours (close turns Windows red).
+fn window_buttons(app: &mut LumenApp, ui: &mut egui::Ui, focused: bool) {
+    let ctx = ui.ctx().clone();
+    let maxed = ctx.input(|i| i.viewport().maximized.unwrap_or(false));
+    let size = egui::vec2(BUTTON_W, TITLE_H);
+    let fg = if focused { app.theme.c("icon") } else { app.theme.c("text_disabled") };
+    // hover and press: the bar's colour tinted towards the text colour, as Windows does - right in every theme
+    let (bar, text) = (app.theme.c("header"), app.theme.c("text"));
+    let tint = |t: f32| {
+        let m = |a: u8, b: u8| (a as f32 + (b as f32 - a as f32) * t).round() as u8;
+        egui::Color32::from_rgb(m(bar.r(), text.r()), m(bar.g(), text.g()), m(bar.b(), text.b()))
+    };
+    let (hover_bg, press_bg) = (tint(0.10), tint(0.17));
+    for kind in 0..3 {
+        // right to left: close, maximise, minimise
+        let (rect, resp) = ui.allocate_exact_size(size, egui::Sense::click());
+        let p = ui.painter();
+        let close = kind == 0;
+        let down = resp.is_pointer_button_down_on();
+        if resp.hovered() || down {
+            let bg = match (close, down) {
+                (true, false) => egui::Color32::from_rgb(196, 43, 28),
+                (true, true) => egui::Color32::from_rgb(166, 36, 24),
+                (false, false) => hover_bg,
+                (false, true) => press_bg,
+            };
+            p.rect_filled(rect, 0.0, bg);
+        }
+        let col = if close && (resp.hovered() || down) { egui::Color32::WHITE } else { fg };
+        let s = egui::Stroke::new(1.0_f32, col);
+        // whole pixels plus a half, so the 1px lines are crisp
+        let ppp = ui.ctx().pixels_per_point();
+        let snap = |v: f32| ((v * ppp).round() + 0.5) / ppp;
+        let c = egui::pos2(snap(rect.center().x), snap(rect.center().y));
+        let r = 5.0;
+        match kind {
+            0 => {
+                p.line_segment([c + egui::vec2(-r, -r), c + egui::vec2(r, r)], s);
+                p.line_segment([c + egui::vec2(-r, r), c + egui::vec2(r, -r)], s);
+            }
+            1 if maxed => {
+                p.rect_stroke(egui::Rect::from_min_size(c + egui::vec2(-5.0, -3.0), egui::vec2(8.0, 8.0)), 1.0, s, egui::StrokeKind::Middle);
+                p.line_segment([c + egui::vec2(-3.0, -5.0), c + egui::vec2(4.0, -5.0)], s);
+                p.line_segment([c + egui::vec2(5.0, -4.0), c + egui::vec2(5.0, 3.0)], s);
+            }
+            1 => {
+                p.rect_stroke(egui::Rect::from_min_size(c + egui::vec2(-5.0, -5.0), egui::vec2(10.0, 10.0)), 1.0, s, egui::StrokeKind::Middle);
+            }
+            _ => {
+                p.line_segment([c + egui::vec2(-r, 0.0), c + egui::vec2(r, 0.0)], s);
+            }
+        }
+        let tip = ["Close", if maxed { "Restore" } else { "Maximise" }, "Minimise"][kind];
+        if resp.on_hover_text(tip).clicked() {
+            match kind {
+                0 => ctx.send_viewport_cmd(egui::ViewportCommand::Close),
+                1 => ctx.send_viewport_cmd(egui::ViewportCommand::Maximized(!maxed)),
+                _ => ctx.send_viewport_cmd(egui::ViewportCommand::Minimized(true)),
+            }
+        }
+    }
+}
+
+/// Resizing from the window's edges (the system frame is gone), and a 1px outline in the theme's colour where
+/// Windows doesn't draw a border itself. Call last each frame.
+pub fn resize_edges(ctx: &Context, border: egui::Color32, outline: bool) {
+    if ctx.input(|i| i.viewport().maximized.unwrap_or(false) || i.viewport().fullscreen.unwrap_or(false)) {
+        return;
+    }
+    let screen = ctx.screen_rect();
+    if outline {
+        ctx.layer_painter(egui::LayerId::new(egui::Order::Foreground, egui::Id::new("window-outline")))
+            .rect_stroke(screen.shrink(0.5), 0.0, egui::Stroke::new(1.0_f32, border), egui::StrokeKind::Middle);
+    }
+    let Some(pos) = ctx.input(|i| i.pointer.hover_pos()) else { return };
+    let m = 5.0;
+    let (l, r, t, b) = (pos.x <= screen.left() + m, pos.x >= screen.right() - m, pos.y <= screen.top() + m, pos.y >= screen.bottom() - m);
+    use egui::viewport::ResizeDirection as D;
+    let dir = match (l, r, t, b) {
+        (true, _, true, _) => D::NorthWest,
+        (_, true, true, _) => D::NorthEast,
+        (true, _, _, true) => D::SouthWest,
+        (_, true, _, true) => D::SouthEast,
+        (true, ..) => D::West,
+        (_, true, ..) => D::East,
+        (_, _, true, _) => D::North,
+        (.., true) => D::South,
+        _ => return,
+    };
+    ctx.set_cursor_icon(match dir {
+        D::NorthWest | D::SouthEast => egui::CursorIcon::ResizeNwSe,
+        D::NorthEast | D::SouthWest => egui::CursorIcon::ResizeNeSw,
+        D::West | D::East => egui::CursorIcon::ResizeHorizontal,
+        _ => egui::CursorIcon::ResizeVertical,
+    });
+    if ctx.input(|i| i.pointer.primary_pressed()) {
+        ctx.send_viewport_cmd(egui::ViewportCommand::BeginResize(dir));
+    }
+}
+
+/// The menus; returns where the last one ends.
+fn menus(app: &mut LumenApp, ui: &mut egui::Ui) -> f32 {
         egui::menu::bar(ui, |ui| {
             let doc = !app.views.is_empty();
             let v = app.views.get(app.active);
@@ -298,8 +469,8 @@ pub fn menu_bar(app: &mut LumenApp, ctx: &Context) {
                 item(app, ui, Act::Shortcuts, true);
                 item(app, ui, Act::About, true);
             });
-        });
-    });
+            ui.cursor().left()
+        }).inner
 }
 
 fn theme_item(app: &mut LumenApp, ui: &mut Ui, t: &crate::theme::Theme) {

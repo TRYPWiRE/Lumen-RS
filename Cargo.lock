@@ -2330,7 +2330,7 @@ checksum = "5d15f86d12da44cd8d4ec3c73984537eb7f4cadcb9776a575a0a8a05ca11005c"
 
 [[package]]
 name = "lumen-app"
-version = "1.0.0-beta.10"
+version = "1.0.0-beta.11"
 dependencies = [
  "arboard",
  "base64",
@@ -2347,6 +2347,7 @@ dependencies = [
  "lumen-plugins",
  "ort",
  "pollster",
+ "raw-window-handle",
  "rayon",
  "rfd",
  "serde",
@@ -2363,7 +2364,7 @@ dependencies = [
 
 [[package]]
 name = "lumen-core"
-version = "1.0.0-beta.10"
+version = "1.0.0-beta.11"
 dependencies = [
  "ab_glyph",
  "image",
@@ -2375,7 +2376,7 @@ dependencies = [
 
 [[package]]
 name = "lumen-media"
-version = "1.0.0-beta.10"
+version = "1.0.0-beta.11"
 dependencies = [
  "color_quant",
  "gif 0.13.3",
@@ -2389,18 +2390,18 @@ dependencies = [
 
 [[package]]
 name = "lumen-pixels"
-version = "1.0.0-beta.10"
+version = "1.0.0-beta.11"
 
 [[package]]
 name = "lumen-plugin-sdk"
-version = "1.0.0-beta.10"
+version = "1.0.0-beta.11"
 dependencies = [
  "serde_json",
 ]
 
 [[package]]
 name = "lumen-plugins"
-version = "1.0.0-beta.10"
+version = "1.0.0-beta.11"
 dependencies = [
  "base64",
  "ed25519-dalek",
@@ -2417,7 +2418,7 @@ dependencies = [
 
 [[package]]
 name = "lumen-tools"
-version = "1.0.0-beta.10"
+version = "1.0.0-beta.11"
 dependencies = [
  "ab_glyph",
  "adjustments",

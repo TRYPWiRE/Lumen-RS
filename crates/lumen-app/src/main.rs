@@ -7,6 +7,7 @@ mod actions;
 mod app;
 mod browser;
 mod web_images;
+mod window_frame;
 mod dialogs;
 mod icons;
 mod jobs;
@@ -42,6 +43,8 @@ fn main() -> eframe::Result<()> {
         .with_inner_size([1440.0, 900.0])
         .with_min_inner_size([900.0, 600.0])
         .with_drag_and_drop(true)
+        // Lumen draws its own themed title bar
+        .with_decorations(false)
         .with_app_id("lumen");
     if let Some(i) = icon {
         viewport = viewport.with_icon(std::sync::Arc::new(i));

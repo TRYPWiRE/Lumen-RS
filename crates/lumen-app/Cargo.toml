@@ -26,6 +26,7 @@ hex.workspace = true
 dirs.workspace = true
 eframe = { version = "0.31.1", default-features = false, features = ["glow", "default_fonts", "x11", "wayland"] }
 egui = "0.31.1"
+raw-window-handle = "0.6"
 rfd = "0.15"
 tungstenite = { version = "0.30", default-features = false, features = ["handshake"] }
 base64.workspace = true

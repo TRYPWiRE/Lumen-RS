@@ -302,8 +302,12 @@ impl Theme {
 
     /// Spacing and sizes for the modern look (applied with the visuals).
     pub fn apply_style(&self, ctx: &egui::Context) {
-        ctx.set_visuals(self.visuals());
-        ctx.style_mut(|s| {
+        // Lumen's theme decides everything, whatever Windows' light/dark setting is: egui keeps a dark and a
+        // light style and follows the system between them, so both get this theme and the choice is pinned
+        let visuals = self.visuals();
+        ctx.set_theme(if self.dark() { egui::ThemePreference::Dark } else { egui::ThemePreference::Light });
+        ctx.all_styles_mut(|s| {
+            s.visuals = visuals.clone();
             s.spacing.item_spacing = egui::vec2(8.0, 6.0);
             s.spacing.button_padding = egui::vec2(12.0, 5.0);
             s.spacing.interact_size.y = 26.0;
